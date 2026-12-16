@@ -1,6 +1,6 @@
 # Autumn
 
-Minimal feature-module FastAPI + React monorepo skeleton for **Autumn**.
+**Autumn** is a local-first reading companion for self-directed learners grounded in the testing effect. Built with FastAPI, SQLite, and React (`shadcn/ui`), it supports pluggable AI providers (local models, Ollama/LM Studio, or cloud APIs) to help you summarize readings, practice active recall, and explore concepts.
 
 ## Module Structure
 
