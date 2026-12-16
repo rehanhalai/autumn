@@ -1,0 +1,27 @@
+pre-commit:
+  parallel: true
+  jobs:
+    - name: web-lint
+      glob: "apps/web/**/*.{ts,tsx}"
+      run: pnpm lint:web
+
+    - name: web-format
+      glob: "apps/web/**/*.{ts,tsx,css,json,jsonc}"
+      run: pnpm format:web:check
+
+    - name: api-lint
+      glob: "apps/api/**/*.py"
+      run: pnpm lint:api
+
+    - name: api-format
+      glob: "apps/api/**/*.py"
+      run: pnpm format:api:check
+
+pre-push:
+  parallel: true
+  jobs:
+    - name: typecheck
+      run: pnpm typecheck
+
+    - name: test
+      run: pnpm test

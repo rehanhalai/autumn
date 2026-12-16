@@ -1,0 +1,42 @@
+# Dependencies & Environments
+node_modules/
+.venv/
+apps/api/.venv/
+.pnpm-store/
+
+# Build & Cache Outputs
+dist/
+build/
+.vite/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+coverage/
+
+# Testing Artifacts
+playwright-report/
+test-results/
+blob-report/
+playwright/.cache/
+
+# Local Database & Environment Files
+*.db
+*.db-shm
+*.db-wal
+autumn.db
+.env
+.env.local
+.env.*.local
+!.env.example
+
+# Editor & OS Files
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/

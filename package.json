@@ -1,0 +1,35 @@
+{
+  "name": "autumn-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Autumn — Local-first reading companion grounded in the testing effect",
+  "packageManager": "pnpm@11.11.0",
+  "scripts": {
+    "dev": "concurrently --names api,web --prefix-colors cyan,magenta \"pnpm dev:api\" \"pnpm dev:web\"",
+    "dev:api": "uv --directory apps/api run uvicorn autumn_api.main:app --reload --port 8000",
+    "dev:web": "pnpm --filter @autumn/web dev",
+    "build": "pnpm --filter @autumn/web build",
+    "lint:web": "pnpm --filter @autumn/web lint",
+    "lint:api": "uv --directory apps/api run ruff check .",
+    "lint": "pnpm lint:web && pnpm lint:api",
+    "format:web": "pnpm --filter @autumn/web format",
+    "format:web:check": "pnpm --filter @autumn/web format:check",
+    "format:api": "uv --directory apps/api run ruff format .",
+    "format:api:check": "uv --directory apps/api run ruff format --check .",
+    "format": "pnpm format:web && pnpm format:api",
+    "format:check": "pnpm format:web:check && pnpm format:api:check",
+    "typecheck:web": "pnpm --filter @autumn/web typecheck",
+    "typecheck:api": "uv --directory apps/api run ty check",
+    "typecheck": "pnpm typecheck:web && pnpm typecheck:api",
+    "test:api": "uv --directory apps/api run pytest",
+    "test:web": "pnpm --filter @autumn/web test",
+    "test": "pnpm test:api && pnpm test:web",
+    "e2e": "pnpm --filter @autumn/web e2e",
+    "check": "pnpm lint && pnpm format:check && pnpm typecheck && pnpm test",
+    "prepare": "lefthook install"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "lefthook": "^1.11.3"
+  }
+}
