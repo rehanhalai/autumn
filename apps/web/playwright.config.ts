@@ -8,7 +8,7 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: "list",
   use: {
-    baseURL: "http://127.0.0.1:5173",
+    baseURL: "http://127.0.0.1:5174",
     trace: "on-first-retry",
   },
   projects: [
@@ -19,17 +19,20 @@ export default defineConfig({
   ],
   webServer: [
     {
-      command: "uv --directory ../api run uvicorn autumn_api.main:app --host 127.0.0.1 --port 8000",
-      url: "http://127.0.0.1:8000/api/health",
-      reuseExistingServer: !process.env.CI,
+      command: "uv --directory ../api run uvicorn autumn_api.main:app --host 127.0.0.1 --port 8001",
+      url: "http://127.0.0.1:8001/api/health",
+      reuseExistingServer: false,
       env: {
         AUTUMN_ENVIRONMENT: "test",
       },
     },
     {
-      command: "pnpm dev --host 127.0.0.1 --port 5173",
-      url: "http://127.0.0.1:5173",
-      reuseExistingServer: !process.env.CI,
+      command: "pnpm dev --host 127.0.0.1 --port 5174",
+      url: "http://127.0.0.1:5174",
+      reuseExistingServer: false,
+      env: {
+        VITE_API_URL: "http://127.0.0.1:8001",
+      },
     },
   ],
 })

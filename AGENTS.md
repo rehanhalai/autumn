@@ -1,11 +1,17 @@
 # Autumn Monorepo Guide (`AGENTS.md`)
 
-Autumn is structured as a Python (`apps/api`) + TypeScript (`apps/web`) monorepo.
+Autumn is a Python (`apps/api`) + TypeScript (`apps/web`) monorepo organized by **feature modules**.
 
-## Monorepo Layout
+## Monorepo Layout & Module Conventions
 
-- `apps/api`: Minimal FastAPI + Pydantic Settings skeleton (`GET /api/health`), managed by `uv` (Python 3.12).
+- `apps/api`: FastAPI skeleton managed by `uv` (Python 3.12).
+  - `src/autumn_api/core/`: Shared config and cross-cutting infrastructure.
+  - `src/autumn_api/modules/<feature>/`: Self-contained feature modules (each owning its `router.py`, `schemas.py`, `service.py`, `models.py`, and `__init__.py` exporting `router`).
+  - `tests/modules/<feature>/`: Tests mirrored by feature module.
 - `apps/web`: React 19 + Vite + TypeScript + Tailwind CSS v4 + `shadcn/ui` (`base-nova` preset `b7jZ9GoYZn`), managed by `pnpm`.
+  - `src/app/`: Root application entry and global providers.
+  - `src/shared/`: Shared `ui/` primitives (`shadcn` aliases point here), `components/`, and `lib/`.
+  - `src/modules/<feature>/`: Self-contained feature modules (`api/`, `components/`, `types.ts`, and `index.ts` barrel).
 - `apps/web/e2e`: Playwright end-to-end smoke test against FastAPI + Vite.
 
 ## Verification Commands

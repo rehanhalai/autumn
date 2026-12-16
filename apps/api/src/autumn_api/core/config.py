@@ -1,4 +1,4 @@
-"""Minimal application configuration."""
+"""Application configuration."""
 
 from functools import lru_cache
 from typing import Literal

@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-import { App } from "@/App"
+import { App } from "@/app/App"
 
 describe("Autumn starter", () => {
   beforeEach(() => {

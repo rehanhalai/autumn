@@ -1,17 +1,25 @@
 # Autumn
 
-Minimal FastAPI + React monorepo skeleton for **Autumn**.
+Minimal feature-module FastAPI + React monorepo skeleton for **Autumn**.
 
-## Structure
+## Module Structure
 
 ```text
 autumn/
 ├── apps/
-│   ├── api/            # FastAPI + uv + Ruff + ty + pytest
-│   └── web/            # React + Vite + Tailwind + shadcn/ui + Oxlint + Oxfmt + Vitest + Playwright
-├── .github/workflows/  # CI quality & E2E checks
-├── lefthook.yml        # Git pre-commit & pre-push hooks
-└── package.json        # Root workspace scripts
+│   ├── api/
+│   │   ├── src/autumn_api/
+│   │   │   ├── core/             # Shared config & infrastructure
+│   │   │   └── modules/<name>/   # Feature modules (router, schemas, service, models)
+│   │   └── tests/modules/<name>/ # Module-mirrored pytest suites
+│   └── web/
+│       └── src/
+│           ├── app/              # Root app shell & providers
+│           ├── shared/           # Shared UI (shadcn), components, lib
+│           └── modules/<name>/   # Feature modules (api, components, types, index.ts)
+├── .github/workflows/            # CI quality & E2E checks
+├── lefthook.yml                  # Git pre-commit & pre-push hooks
+└── package.json                  # Root workspace scripts
 ```
 
 ## Quick Start

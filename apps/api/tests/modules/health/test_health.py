@@ -1,4 +1,4 @@
-"""Smoke test for GET /api/health."""
+"""Tests for the health feature module."""
 
 import httpx
 
