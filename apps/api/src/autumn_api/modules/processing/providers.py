@@ -1,4 +1,4 @@
-"""Model provider protocols and lazy local CPU implementations."""
+"""Model provider protocols and lazy local CPU ONNX implementations."""
 
 import importlib
 from functools import lru_cache
@@ -9,7 +9,7 @@ from autumn_api.core.config import get_settings
 
 
 class LocalAIUnavailableError(RuntimeError):
-    """Raised when optional local-ai ML dependencies are not installed."""
+    """Raised when optional local-ai ML dependencies or weights are missing."""
 
 
 class Embedder(Protocol):
@@ -32,74 +32,134 @@ class Summarizer(Protocol):
         ...
 
 
-def _resolve_model_source(folder_name: str, fallback_id: str) -> str:
-    """Return local model directory if downloaded, otherwise HuggingFace model ID."""
-    local_path = Path(get_settings().models_dir) / folder_name
-    if local_path.exists():
-        return str(local_path)
-    return fallback_id
+def _import_onnx_deps() -> tuple[Any, Any, Any]:
+    try:
+        np_module = importlib.import_module("numpy")
+        ort_module = importlib.import_module("onnxruntime")
+        tok_module = importlib.import_module("tokenizers")
+    except ImportError as exc:
+        raise LocalAIUnavailableError(
+            "Local AI dependencies are not installed. "
+            "Run: uv --directory apps/api sync --extra local-ai"
+        ) from exc
+    return np_module, ort_module, tok_module
+
+
+def _require_model_dir(folder_name: str) -> Path:
+    model_dir = Path(get_settings().models_dir) / folder_name
+    if not model_dir.exists():
+        raise LocalAIUnavailableError(
+            f"Model directory '{model_dir}' not found. Run: pnpm download:models"
+        )
+    return model_dir
 
 
 class LocalEmbedder:
-    """CPU-only SentenceTransformer embedder using all-MiniLM-L6-v2."""
+    """CPU-only ONNX embedder using all-MiniLM-L6-v2."""
 
-    def __init__(self, model_name: str | None = None) -> None:
-        try:
-            st_module = importlib.import_module("sentence_transformers")
-        except ImportError as exc:
-            raise LocalAIUnavailableError(
-                "Local AI dependencies are not installed. "
-                "Run: uv --directory apps/api sync --extra local-ai"
-            ) from exc
-        source = model_name or _resolve_model_source("all-MiniLM-L6-v2", "all-MiniLM-L6-v2")
-        self._model: Any = st_module.SentenceTransformer(source, device="cpu")
+    def __init__(self, model_dir: Path | None = None) -> None:
+        self._np, ort, tok = _import_onnx_deps()
+        resolved_dir = model_dir or _require_model_dir("all-MiniLM-L6-v2")
+        self._tokenizer: Any = tok.Tokenizer.from_file(str(resolved_dir / "tokenizer.json"))
+        self._tokenizer.enable_truncation(max_length=256)
+        self._tokenizer.enable_padding(pad_id=0, pad_token="[PAD]")
+        self._session: Any = ort.InferenceSession(
+            str(resolved_dir / "onnx" / "model.onnx"),
+            providers=["CPUExecutionProvider"],
+        )
 
     def embed(self, texts: list[str]) -> list[list[float]]:
-        """Encode texts into normalized float vectors."""
+        """Encode texts into L2-normalized float vectors."""
         if not texts:
             return []
-        vectors = self._model.encode(texts, normalize_embeddings=True)
-        return [vec.tolist() for vec in vectors]
+        np = self._np
+        encodings = self._tokenizer.encode_batch(texts)
+        input_ids = np.array([enc.ids for enc in encodings], dtype=np.int64)
+        attention_mask = np.array([enc.attention_mask for enc in encodings], dtype=np.int64)
+        token_type_ids = np.zeros_like(input_ids, dtype=np.int64)
+
+        outputs = self._session.run(
+            None,
+            {
+                "input_ids": input_ids,
+                "attention_mask": attention_mask,
+                "token_type_ids": token_type_ids,
+            },
+        )
+        token_embeddings = outputs[0]
+        mask_expanded = np.expand_dims(attention_mask, axis=-1).astype(np.float32)
+        summed = np.sum(token_embeddings * mask_expanded, axis=1)
+        counts = np.clip(np.sum(mask_expanded, axis=1), a_min=1e-9, a_max=None)
+        pooled = summed / counts
+        norms = np.clip(np.linalg.norm(pooled, axis=1, keepdims=True), a_min=1e-9, a_max=None)
+        normalized = pooled / norms
+        return [vec.tolist() for vec in normalized]
 
 
 class LocalSummarizer:
-    """CPU-only Seq2Seq summarizer using google/flan-t5-base."""
+    """CPU-only ONNX Seq2Seq summarizer using flan-t5-base."""
 
-    def __init__(self, model_name: str | None = None) -> None:
-        try:
-            transformers_module = importlib.import_module("transformers")
-        except ImportError as exc:
-            raise LocalAIUnavailableError(
-                "Local AI dependencies are not installed. "
-                "Run: uv --directory apps/api sync --extra local-ai"
-            ) from exc
-        source = model_name or _resolve_model_source("flan-t5-base", "google/flan-t5-base")
-        self._tokenizer: Any = transformers_module.AutoTokenizer.from_pretrained(source)
-        self._model: Any = transformers_module.AutoModelForSeq2SeqLM.from_pretrained(source)
-        self._model.to("cpu")
-        self._model.eval()
+    def __init__(self, model_dir: Path | None = None) -> None:
+        self._np, ort, tok = _import_onnx_deps()
+        resolved_dir = model_dir or _require_model_dir("flan-t5-base")
+        self._tokenizer: Any = tok.Tokenizer.from_file(str(resolved_dir / "tokenizer.json"))
+        self._tokenizer.enable_truncation(max_length=512)
+        self._encoder: Any = ort.InferenceSession(
+            str(resolved_dir / "onnx" / "encoder_model.onnx"),
+            providers=["CPUExecutionProvider"],
+        )
+        self._decoder: Any = ort.InferenceSession(
+            str(resolved_dir / "onnx" / "decoder_model.onnx"),
+            providers=["CPUExecutionProvider"],
+        )
 
     def count_tokens(self, text: str) -> int:
         """Count tokens using the flan-t5-base tokenizer."""
-        return len(self._tokenizer.encode(text, add_special_tokens=False))
+        return len(self._tokenizer.encode(text, add_special_tokens=False).ids)
 
     def summarize(self, text: str) -> str:
         """Generate a concise summary from selected source sentences."""
-        prompt = f"Summarize the following text concisely:\n\n{text}"
-        inputs = self._tokenizer(
-            prompt,
-            return_tensors="pt",
-            truncation=True,
-            max_length=512,
-        )
-        outputs = self._model.generate(
-            **inputs,
-            max_new_tokens=160,
-            num_beams=4,
-            no_repeat_ngram_size=3,
-            early_stopping=True,
-        )
-        return str(self._tokenizer.decode(outputs[0], skip_special_tokens=True)).strip()
+        np = self._np
+        prompt = f"Write a clear, multi-sentence summary of the main ideas in this text:\n\n{text}"
+        encoded = self._tokenizer.encode(prompt)
+        input_ids = np.array([encoded.ids], dtype=np.int64)
+        attention_mask = np.array([encoded.attention_mask], dtype=np.int64)
+
+        encoder_hidden = self._encoder.run(
+            None,
+            {"input_ids": input_ids, "attention_mask": attention_mask},
+        )[0]
+
+        decoder_ids = [0]
+        eos_token_id = 1
+        min_new_tokens = 40
+        max_new_tokens = 160
+        no_repeat_ngram_size = 3
+
+        for step in range(max_new_tokens):
+            dec_input = np.array([decoder_ids], dtype=np.int64)
+            logits = self._decoder.run(
+                None,
+                {
+                    "input_ids": dec_input,
+                    "encoder_hidden_states": encoder_hidden,
+                    "encoder_attention_mask": attention_mask,
+                },
+            )[0]
+            next_logits = logits[0, -1, :].copy()
+            if step < min_new_tokens:
+                next_logits[eos_token_id] = float("-inf")
+            if len(decoder_ids) >= no_repeat_ngram_size:
+                prefix = tuple(decoder_ids[-(no_repeat_ngram_size - 1) :])
+                for idx in range(len(decoder_ids) - no_repeat_ngram_size + 1):
+                    if tuple(decoder_ids[idx : idx + no_repeat_ngram_size - 1]) == prefix:
+                        next_logits[decoder_ids[idx + no_repeat_ngram_size - 1]] = float("-inf")
+            next_token = int(np.argmax(next_logits))
+            if next_token == eos_token_id:
+                break
+            decoder_ids.append(next_token)
+
+        return str(self._tokenizer.decode(decoder_ids[1:], skip_special_tokens=True)).strip()
 
 
 @lru_cache(maxsize=1)
