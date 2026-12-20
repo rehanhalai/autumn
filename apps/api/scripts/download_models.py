@@ -1,16 +1,14 @@
-"""Download local CPU models into apps/api/models/."""
+"""Download ONNX local CPU models into apps/api/models/."""
 
 import importlib
 import subprocess
 from pathlib import Path
 
 
-def _ensure_local_ai_deps(api_dir: Path) -> tuple[object, object]:
-    """Import local-ai packages, installing them via uv if missing."""
+def _ensure_local_ai_deps(api_dir: Path) -> object:
+    """Import huggingface_hub, installing local-ai deps via uv if missing."""
     try:
-        st_module = importlib.import_module("sentence_transformers")
-        transformers_module = importlib.import_module("transformers")
-        return st_module, transformers_module
+        return importlib.import_module("huggingface_hub")
     except ImportError:
         print("Local AI dependencies not found. Installing via uv...")
         subprocess.run(
@@ -18,35 +16,39 @@ def _ensure_local_ai_deps(api_dir: Path) -> tuple[object, object]:
             cwd=api_dir,
             check=True,
         )
-        st_module = importlib.import_module("sentence_transformers")
-        transformers_module = importlib.import_module("transformers")
-        return st_module, transformers_module
+        return importlib.import_module("huggingface_hub")
 
 
 def main() -> None:
-    """Download all-MiniLM-L6-v2 and google/flan-t5-base into apps/api/models/."""
+    """Download ONNX all-MiniLM-L6-v2 and flan-t5-base into apps/api/models/."""
     api_dir = Path(__file__).resolve().parent.parent
-    st_module, transformers_module = _ensure_local_ai_deps(api_dir)
+    hf_hub = _ensure_local_ai_deps(api_dir)
 
     models_dir = api_dir / "models"
     embed_dir = models_dir / "all-MiniLM-L6-v2"
     summary_dir = models_dir / "flan-t5-base"
-
     models_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"Downloading all-MiniLM-L6-v2 to {embed_dir}...")
-    embed_model = st_module.SentenceTransformer("all-MiniLM-L6-v2", device="cpu")  # type: ignore[attr-defined]
-    embed_model.save(str(embed_dir))
-
-    print(f"Downloading google/flan-t5-base to {summary_dir}...")
-    tokenizer = transformers_module.AutoTokenizer.from_pretrained("google/flan-t5-base")  # type: ignore[attr-defined]
-    summary_model = transformers_module.AutoModelForSeq2SeqLM.from_pretrained(  # type: ignore[attr-defined]
-        "google/flan-t5-base"
+    print(f"Downloading ONNX all-MiniLM-L6-v2 to {embed_dir}...")
+    hf_hub.snapshot_download(  # type: ignore[attr-defined]
+        repo_id="Xenova/all-MiniLM-L6-v2",
+        local_dir=str(embed_dir),
+        allow_patterns=["onnx/model.onnx", "tokenizer.json", "config.json"],
     )
-    tokenizer.save_pretrained(str(summary_dir))
-    summary_model.save_pretrained(str(summary_dir))
 
-    print("Done. Models saved to apps/api/models/.")
+    print(f"Downloading ONNX flan-t5-base to {summary_dir}...")
+    hf_hub.snapshot_download(  # type: ignore[attr-defined]
+        repo_id="Xenova/flan-t5-base",
+        local_dir=str(summary_dir),
+        allow_patterns=[
+            "onnx/encoder_model.onnx",
+            "onnx/decoder_model.onnx",
+            "tokenizer.json",
+            "config.json",
+        ],
+    )
+
+    print("Done. ONNX models saved to apps/api/models/.")
 
 
 if __name__ == "__main__":
