@@ -8,6 +8,7 @@
     "dev": "concurrently --names api,web --prefix-colors cyan,magenta \"pnpm dev:api\" \"pnpm dev:web\"",
     "dev:api": "uv --directory apps/api run uvicorn autumn_api.main:app --reload --port 8000",
     "dev:web": "pnpm --filter @autumn/web dev",
+    "download:models": "uv --directory apps/api run python scripts/download_models.py",
     "build": "pnpm --filter @autumn/web build",
     "lint:web": "pnpm --filter @autumn/web lint",
     "lint:api": "uv --directory apps/api run ruff check .",
