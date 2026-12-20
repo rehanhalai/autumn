@@ -15,9 +15,10 @@ dependencies = [
 
 [project.optional-dependencies]
 local-ai = [
-    "sentence-transformers>=3.3.0",
-    "torch>=2.5.0",
-    "transformers>=4.46.0",
+    "huggingface-hub>=0.26.0",
+    "numpy>=1.26.0",
+    "onnxruntime>=1.20.0",
+    "tokenizers>=0.20.0",
     "yake>=0.4.8",
 ]
 
