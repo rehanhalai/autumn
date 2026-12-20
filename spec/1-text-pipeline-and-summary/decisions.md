@@ -14,16 +14,16 @@ Technical choices for Feature 1, why each was selected, and why alternatives wer
 
 ---
 
-## 2. Abstractive Summary: `flan-t5-base` (Local CPU)
+## 2. Abstractive Summary: ONNX `distilbart-cnn-6-6` (Local CPU, Chunked)
 
 | Choice | Why Selected | Why Alternatives Were Not Selected |
 |---|---|---|
-| **`flan-t5-base` (built-in)** | ~250M params, runs offline on CPU, small footprint, and handles instruction-based summarization well. | **Ollama / LM Studio** adds external setup and heavy RAM/VRAM requirements. **Cloud APIs** add cost, network dependency, and privacy concerns. |
+| **ONNX `distilbart-cnn-6-6` (built-in, `onnxruntime`)** | ~230M params, trained specifically for article summarization, runs offline on CPU with `onnxruntime` + `tokenizers` (no `torch` needed), and produces smoother multi-sentence summaries than `flan-t5-base`. | **`flan-t5-base` / `flan-t5-large`** are general instruction models that are choppier or slower on CPU. **Ollama / LM Studio** adds external setup and heavy RAM/VRAM requirements. **Cloud APIs** add cost, network dependency, and privacy concerns. |
 
 ---
 
-## 3. Vectorization & Source Linking: `all-MiniLM-L6-v2` (Local CPU)
+## 3. Vectorization & Source Linking: ONNX `all-MiniLM-L6-v2` (Local CPU)
 
 | Choice | Why Selected | Why Alternatives Were Not Selected |
 |---|---|---|
-| **`all-MiniLM-L6-v2` (built-in)** | Fast, lightweight (~22M params, ~90 MB), and accurate. Reusing one model for both scoring vectors (Centroid, TextRank, MMR) and Source Linking gives semantic accuracy with no extra model overhead. | **TF-IDF** only matches exact words and misses paraphrased summary links. **Larger embedding models** slow down CPU inference. |
+| **ONNX `all-MiniLM-L6-v2` (built-in, `onnxruntime`)** | Fast, lightweight (~22M params, ~90 MB), and accurate on CPU via `onnxruntime`. Reusing one model for both scoring vectors (Centroid, TextRank, MMR) and Source Linking gives semantic accuracy with no extra model overhead. | **TF-IDF** only matches exact words and misses paraphrased summary links. **Larger embedding models** slow down CPU inference. |

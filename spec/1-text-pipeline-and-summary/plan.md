@@ -8,9 +8,9 @@ Branch: `feat/1-text-pipeline-and-summary`
 |---|---|
 | Backend API | FastAPI `POST /api/process` returning `processed_doc` |
 | Frontend UI | React + Vite split-pane view with clickable `[S4]` badges |
-| Embeddings & Linking | `all-MiniLM-L6-v2` (local CPU) |
-| Sentence Scoring | Centroid + TextRank (50/50 average) + MMR (`lambda = 0.7`), capped at ~512 tokens |
-| Summary Model | `flan-t5-base` (local CPU) |
+| Embeddings & Linking | ONNX `all-MiniLM-L6-v2` (`onnxruntime` + `tokenizers`, local CPU) |
+| Sentence Scoring | Centroid + TextRank (50/50 average) + MMR (`lambda = 0.7`), up to ~1,000 tokens |
+| Summary Model | ONNX `distilbart-cnn-6-6` (local CPU, ~450-token chunked map-reduce for long texts) |
 | Source Linking | Top 1-2 original sentences per summary sentence with cosine similarity >= 0.35 |
 
 ---
