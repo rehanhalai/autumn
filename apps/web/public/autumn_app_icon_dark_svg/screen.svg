@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <rect width="128" height="128" rx="28" fill="#19120C"/>
+  <rect x="3" y="3" width="122" height="122" rx="25" stroke="#FFB59A" stroke-width="3"/>
+  <!-- Open book pages (right & base) -->
+  <path d="M64 92 C74 86 86 85 96 86 L96 42 C86 41 74 43 64 50" stroke="#FFB59A" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <path d="M64 92 C54 86 42 85 32 86 L32 42 C42 41 54 43 64 50" stroke="#FFB59A" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <!-- Autumn leaf resting over left page -->
+  <path d="M36 86 C34 62 48 38 74 32 C76 58 64 80 36 86 Z" fill="#C96842"/>
+  <!-- Leaf stem & central vein -->
+  <path d="M29 93 L64 46" stroke="#19120C" stroke-width="3" stroke-linecap="round"/>
+  <path d="M29 93 L36 86" stroke="#FFB59A" stroke-width="4" stroke-linecap="round"/>
+  <path d="M48 67 L46 53" stroke="#19120C" stroke-width="2.5" stroke-linecap="round"/>
+  <path d="M56 57 L66 56" stroke="#19120C" stroke-width="2.5" stroke-linecap="round"/>
+</svg>

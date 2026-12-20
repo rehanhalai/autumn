@@ -13,16 +13,16 @@ export function SourcePane({ sentences, activeSentenceId }: SourcePaneProps) {
   return (
     <section
       aria-label="Original Text"
-      className="flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-xs"
+      className="flex flex-col gap-4 rounded-lg border border-outline-variant bg-surface-container-lowest p-6 shadow-card"
     >
-      <div className="flex items-center justify-between border-b pb-2">
-        <h2 className="font-heading text-base font-semibold">Original Text</h2>
-        <span className="font-mono text-xs text-muted-foreground">
+      <div className="flex items-center justify-between border-b border-outline-variant pb-3">
+        <h2 className="text-headline-md text-on-surface">Original Text</h2>
+        <span className="text-mono-sm text-on-surface-variant">
           {sentences.length} {sentences.length === 1 ? "sentence" : "sentences"}
         </span>
       </div>
 
-      <ol className="flex max-h-[60vh] flex-col gap-2 overflow-y-auto pr-1">
+      <ol className="flex max-h-[60vh] max-w-[68ch] flex-col gap-2 overflow-y-auto pr-1">
         {sentences.map((sentence) => {
           const isActive = activeSentenceId === sentence.id
           return (
@@ -32,15 +32,13 @@ export function SourcePane({ sentences, activeSentenceId }: SourcePaneProps) {
               data-active={isActive ? "true" : "false"}
               ref={setSentenceRef(sentence.id)}
               className={cn(
-                "rounded-lg px-2.5 py-2 text-sm leading-relaxed transition-colors",
+                "rounded-sm border border-transparent px-3 py-2 text-reading-md transition-colors duration-120 ease-autumn",
                 isActive
-                  ? "border border-primary/40 bg-primary/10 text-foreground"
-                  : "text-foreground/90"
+                  ? "border-primary/30 bg-highlight-amber text-on-surface"
+                  : "text-on-surface/90"
               )}
             >
-              <span className="mr-2 font-mono text-xs font-semibold text-muted-foreground">
-                [S{sentence.id}]
-              </span>
+              <span className="mr-2 text-mono-sm text-on-surface-variant">[S{sentence.id}]</span>
               <span>{sentence.text}</span>
             </li>
           )

@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 128" width="400" height="128" fill="none">
+  <rect width="400" height="128" rx="16" fill="#19120C"/>
+  <!-- Shared dark-mode Autumn leaf + open book mark -->
+  <g transform="translate(24, 16) scale(0.75)">
+    <path d="M64 92 C74 86 86 85 96 86 L96 42 C86 41 74 43 64 50" stroke="#FFB59A" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M64 92 C54 86 42 85 32 86 L32 42 C42 41 54 43 64 50" stroke="#FFB59A" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <path d="M36 86 C34 62 48 38 74 32 C76 58 64 80 36 86 Z" fill="#C96842"/>
+    <path d="M29 93 L64 46" stroke="#19120C" stroke-width="3.2" stroke-linecap="round"/>
+    <path d="M29 93 L36 86" stroke="#FFB59A" stroke-width="4.5" stroke-linecap="round"/>
+    <path d="M48 67 L46 53" stroke="#19120C" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M56 57 L66 56" stroke="#19120C" stroke-width="2.6" stroke-linecap="round"/>
+  </g>
+  <!-- Custom vector humanist wordmark: Autumn -->
+  <g stroke="#EFE0D5" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round" fill="none">
+    <!-- A -->
+    <path d="M126 84 L144 39 L162 84"/>
+    <path d="M132 69 L156 69"/>
+    <!-- u -->
+    <path d="M175 54 L175 73 C175 81 181 85 188 85 C195 85 201 80 201 72 L201 54 L201 84"/>
+    <!-- t -->
+    <path d="M220 42 L220 76 C220 82 224 85 230 84"/>
+    <path d="M213 54 L230 54"/>
+    <!-- u -->
+    <path d="M242 54 L242 73 C242 81 248 85 255 85 C262 85 268 80 268 72 L268 54 L268 84"/>
+    <!-- m -->
+    <path d="M281 84 L281 54"/>
+    <path d="M281 63 C281 56 286 53 292 53 C298 53 303 57 303 64 L303 84"/>
+    <path d="M303 63 C303 56 308 53 314 53 C320 53 325 57 325 64 L325 84"/>
+    <!-- n -->
+    <path d="M338 84 L338 54"/>
+    <path d="M338 63 C338 56 344 53 351 53 C358 53 364 57 364 65 L364 84"/>
+  </g>
+</svg>

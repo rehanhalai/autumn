@@ -21,12 +21,12 @@ export function TextInputPanel({
   const wordCount = trimmed ? trimmed.split(/\s+/).length : 0
 
   return (
-    <section className="flex flex-col gap-3 rounded-xl border bg-card p-4 shadow-xs">
+    <section className="flex flex-col gap-3 rounded-lg border border-outline-variant bg-surface-container-lowest p-5 shadow-card">
       <div className="flex items-center justify-between gap-2">
-        <label htmlFor="source-text-input" className="text-sm font-medium">
+        <label htmlFor="source-text-input" className="text-sm font-semibold text-on-surface">
           Source Text
         </label>
-        <span className="font-mono text-xs text-muted-foreground">
+        <span className="text-mono-sm text-on-surface-variant">
           {wordCount} {wordCount === 1 ? "word" : "words"}
         </span>
       </div>
@@ -37,11 +37,11 @@ export function TextInputPanel({
         onChange={(event) => onChange(event.target.value)}
         placeholder="Paste an article, chapter, or study notes..."
         rows={6}
-        className="w-full resize-y rounded-lg border border-input bg-background px-3 py-2 text-sm leading-relaxed outline-none focus-visible:border-ring focus-visible:ring-2 focus-visible:ring-ring/30"
+        className="w-full resize-y rounded-sm border border-outline-variant bg-surface px-3 py-2.5 text-reading-md text-on-surface transition-colors duration-120 ease-autumn outline-none placeholder:text-outline focus-visible:border-primary focus-visible:ring-2 focus-visible:ring-primary/20"
       />
 
       {errorMessage ? (
-        <p role="alert" className="text-xs text-destructive">
+        <p role="alert" className="text-xs font-medium text-destructive">
           {errorMessage}
         </p>
       ) : null}
