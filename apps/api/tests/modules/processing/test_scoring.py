@@ -1,6 +1,10 @@
 """Unit tests for Centroid + TextRank scoring and MMR selection."""
 
-from autumn_api.modules.processing.scoring import score_sentences, select_mmr_sentences
+from autumn_api.modules.processing.scoring import (
+    chunk_sentences_by_tokens,
+    score_sentences,
+    select_mmr_sentences,
+)
 
 
 def test_score_sentences_normalizes_between_zero_and_one() -> None:
@@ -49,3 +53,20 @@ def test_select_mmr_respects_token_budget_and_original_order() -> None:
     assert 0 in selected
     assert 2 in selected
     assert 1 not in selected
+
+
+def test_chunk_sentences_by_tokens_splits_at_budget() -> None:
+    sentences = [
+        "One two three.",
+        "Four five six.",
+        "Seven eight nine.",
+    ]
+    chunks = chunk_sentences_by_tokens(
+        sentences,
+        count_tokens=lambda s: len(s.split()),
+        max_chunk_tokens=6,
+    )
+    assert chunks == [
+        "One two three. Four five six.",
+        "Seven eight nine.",
+    ]

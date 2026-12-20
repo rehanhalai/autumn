@@ -3,7 +3,11 @@
 from autumn_api.modules.processing.linking import link_summary_sources
 from autumn_api.modules.processing.providers import Embedder, Summarizer
 from autumn_api.modules.processing.schemas import ProcessedDoc, SentenceItem, SummaryItem
-from autumn_api.modules.processing.scoring import score_sentences, select_mmr_sentences
+from autumn_api.modules.processing.scoring import (
+    chunk_sentences_by_tokens,
+    score_sentences,
+    select_mmr_sentences,
+)
 from autumn_api.modules.processing.segmentation import segment_sentences
 
 
@@ -31,11 +35,19 @@ def process_text(
         scores,
         count_tokens=summarizer.count_tokens,
         lambda_param=0.7,
-        max_tokens=512,
+        max_tokens=1800,
     )
-    selected_text = " ".join(raw_sentences[idx] for idx in selected_indices)
+    selected_sentences = [raw_sentences[idx] for idx in selected_indices]
+    chunks = chunk_sentences_by_tokens(
+        selected_sentences,
+        count_tokens=summarizer.count_tokens,
+        max_chunk_tokens=900,
+    )
 
-    raw_summary = summarizer.summarize(selected_text)
+    chunk_summaries = [
+        part.strip() for chunk in chunks if (part := summarizer.summarize(chunk).strip())
+    ]
+    raw_summary = " ".join(chunk_summaries)
     summary_sentences = segment_sentences(raw_summary)
     if not summary_sentences:
         return ProcessedDoc(sentences=sentence_items, summary=[])

@@ -97,13 +97,13 @@ class LocalEmbedder:
 
 
 class LocalSummarizer:
-    """CPU-only ONNX Seq2Seq summarizer using flan-t5-base."""
+    """CPU-only ONNX Seq2Seq summarizer using distilbart-cnn-6-6."""
 
     def __init__(self, model_dir: Path | None = None) -> None:
         self._np, ort, tok = _import_onnx_deps()
-        resolved_dir = model_dir or _require_model_dir("flan-t5-base")
+        resolved_dir = model_dir or _require_model_dir("distilbart-cnn-6-6")
         self._tokenizer: Any = tok.Tokenizer.from_file(str(resolved_dir / "tokenizer.json"))
-        self._tokenizer.enable_truncation(max_length=512)
+        self._tokenizer.enable_truncation(max_length=1024)
         self._encoder: Any = ort.InferenceSession(
             str(resolved_dir / "onnx" / "encoder_model.onnx"),
             providers=["CPUExecutionProvider"],
@@ -120,8 +120,7 @@ class LocalSummarizer:
     def summarize(self, text: str) -> str:
         """Generate a concise summary from selected source sentences."""
         np = self._np
-        prompt = f"Write a clear, multi-sentence summary of the main ideas in this text:\n\n{text}"
-        encoded = self._tokenizer.encode(prompt)
+        encoded = self._tokenizer.encode(text)
         input_ids = np.array([encoded.ids], dtype=np.int64)
         attention_mask = np.array([encoded.attention_mask], dtype=np.int64)
 
@@ -130,10 +129,10 @@ class LocalSummarizer:
             {"input_ids": input_ids, "attention_mask": attention_mask},
         )[0]
 
-        decoder_ids = [0]
-        eos_token_id = 1
-        min_new_tokens = 40
-        max_new_tokens = 160
+        decoder_ids = [2]
+        eos_token_id = 2
+        min_new_tokens = 60
+        max_new_tokens = 256
         no_repeat_ngram_size = 3
 
         for step in range(max_new_tokens):
@@ -159,7 +158,11 @@ class LocalSummarizer:
                 break
             decoder_ids.append(next_token)
 
-        return str(self._tokenizer.decode(decoder_ids[1:], skip_special_tokens=True)).strip()
+        decoded = str(self._tokenizer.decode(decoder_ids[1:], skip_special_tokens=True)).strip()
+        last_punct = max(decoded.rfind("."), decoded.rfind("!"), decoded.rfind("?"))
+        if last_punct != -1:
+            return decoded[: last_punct + 1].strip()
+        return decoded
 
 
 @lru_cache(maxsize=1)

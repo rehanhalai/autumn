@@ -139,3 +139,33 @@ def select_mmr_sentences(
             break
 
     return sorted(selected)
+
+
+def chunk_sentences_by_tokens(
+    sentences: list[str],
+    count_tokens: Callable[[str], int],
+    *,
+    max_chunk_tokens: int = 900,
+) -> list[str]:
+    """Group ordered sentences into text chunks within max_chunk_tokens."""
+    if not sentences:
+        return []
+
+    chunks: list[str] = []
+    current_group: list[str] = []
+    current_tokens = 0
+
+    for sentence in sentences:
+        tokens = count_tokens(sentence)
+        if current_group and current_tokens + tokens > max_chunk_tokens:
+            chunks.append(" ".join(current_group))
+            current_group = [sentence]
+            current_tokens = tokens
+        else:
+            current_group.append(sentence)
+            current_tokens += tokens
+
+    if current_group:
+        chunks.append(" ".join(current_group))
+
+    return chunks

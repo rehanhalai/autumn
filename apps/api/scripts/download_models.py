@@ -26,7 +26,7 @@ def main() -> None:
 
     models_dir = api_dir / "models"
     embed_dir = models_dir / "all-MiniLM-L6-v2"
-    summary_dir = models_dir / "flan-t5-base"
+    summary_dir = models_dir / "distilbart-cnn-6-6"
     models_dir.mkdir(parents=True, exist_ok=True)
 
     print(f"Downloading ONNX all-MiniLM-L6-v2 to {embed_dir}...")
@@ -36,9 +36,9 @@ def main() -> None:
         allow_patterns=["onnx/model.onnx", "tokenizer.json", "config.json"],
     )
 
-    print(f"Downloading ONNX flan-t5-base to {summary_dir}...")
+    print(f"Downloading ONNX distilbart-cnn-6-6 to {summary_dir}...")
     hf_hub.snapshot_download(  # type: ignore[attr-defined]
-        repo_id="Xenova/flan-t5-base",
+        repo_id="Xenova/distilbart-cnn-6-6",
         local_dir=str(summary_dir),
         allow_patterns=[
             "onnx/encoder_model.onnx",
