@@ -24,6 +24,7 @@ blob-report/
 playwright/.cache/
 
 # Local Database & Environment Files
+data/
 *.db
 *.db-shm
 *.db-wal
