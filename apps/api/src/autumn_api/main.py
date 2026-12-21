@@ -1,11 +1,23 @@
 """FastAPI application entrypoint registering feature modules."""
 
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from autumn_api.core.config import get_settings
+from autumn_api.core.database import engine, init_db
 from autumn_api.modules.health import router as health_router
 from autumn_api.modules.processing import router as processing_router
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
+    """Initialize database tables on startup and dispose engine on shutdown."""
+    await init_db()
+    yield
+    await engine.dispose()
 
 
 def create_app() -> FastAPI:
@@ -15,6 +27,7 @@ def create_app() -> FastAPI:
     application = FastAPI(
         title=settings.app_name,
         version=settings.app_version,
+        lifespan=lifespan,
     )
 
     application.add_middleware(
