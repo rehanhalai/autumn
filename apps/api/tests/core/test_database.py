@@ -44,3 +44,86 @@ async def test_init_db_runs_cleanly_in_memory() -> None:
         await init_db(test_engine)
     finally:
         await test_engine.dispose()
+
+
+async def test_init_db_creates_schema_tables_and_vec_chunk() -> None:
+    """init_db creates documents, document_chunks, summaries, jobs, and vec_chunk."""
+    import sqlite_vec
+
+    test_engine = create_engine("sqlite+aiosqlite:///:memory:")
+    try:
+        await init_db(test_engine)
+        async with test_engine.connect() as conn:
+            tables = (
+                (
+                    await conn.execute(
+                        text(
+                            "SELECT name FROM sqlite_master "
+                            "WHERE type IN ('table', 'view') ORDER BY name"
+                        )
+                    )
+                )
+                .scalars()
+                .all()
+            )
+            for required in ("documents", "document_chunks", "summaries", "jobs", "vec_chunk"):
+                assert required in tables
+
+            vec_bytes = sqlite_vec.serialize_float32([0.1] * 384)
+            await conn.execute(
+                text("INSERT INTO vec_chunk(chunk_id, embedding) VALUES (:chunk_id, :embedding)"),
+                {"chunk_id": 1, "embedding": vec_bytes},
+            )
+            row = (
+                await conn.execute(text("SELECT chunk_id FROM vec_chunk WHERE chunk_id = 1"))
+            ).first()
+            assert row is not None
+            assert row[0] == 1
+    finally:
+        await test_engine.dispose()
+
+
+async def test_orm_models_persist_document_chunks_summary_and_job() -> None:
+    """ORM models match the ER schema and persist with foreign keys."""
+    from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+    from autumn_api.modules.processing.models import Document, DocumentChunk, Job, Summary
+
+    test_engine = create_engine("sqlite+aiosqlite:///:memory:")
+    try:
+        await init_db(test_engine)
+        session_factory = async_sessionmaker(
+            bind=test_engine, class_=AsyncSession, expire_on_commit=False
+        )
+        async with session_factory() as session:
+            doc = Document(
+                source_type="raw",
+                source_ref=None,
+                cleaned_text="Cleaned sample text.",
+                token_count=4,
+            )
+            session.add(doc)
+            await session.flush()
+
+            chunk = DocumentChunk(
+                doc_id=doc.id,
+                chunk_idx=0,
+                content="Cleaned sample text.",
+                token_count=4,
+            )
+            summary = Summary(doc_id=doc.id, content="Sample summary.")
+            job = Job(doc_id=doc.id, status="running")
+            session.add_all([chunk, summary, job])
+            await session.commit()
+
+            assert doc.id is not None
+            assert doc.created_at is not None
+            assert doc.updated_at is not None
+            assert chunk.id is not None
+            assert summary.id is not None
+            assert job.id is not None
+            assert job.status == "running"
+            assert job.error_msg is None
+            assert job.finished_at is None
+    finally:
+        await test_engine.dispose()
