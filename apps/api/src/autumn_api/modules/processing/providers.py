@@ -15,6 +15,14 @@ class LocalAIUnavailableError(RuntimeError):
 class Embedder(Protocol):
     """Protocol for sentence embedding providers."""
 
+    def encode_tokens(self, text: str) -> list[int]:
+        """Encode text into token IDs without truncation."""
+        ...
+
+    def decode_tokens(self, token_ids: list[int]) -> str:
+        """Decode token IDs back into text."""
+        ...
+
     def embed(self, texts: list[str]) -> list[list[float]]:
         """Encode texts into L2-normalized embedding vectors."""
         ...
@@ -29,6 +37,10 @@ class Summarizer(Protocol):
 
     def summarize(self, text: str) -> str:
         """Generate a concise abstractive summary."""
+        ...
+
+    def summarize_batch(self, texts: list[str]) -> list[str]:
+        """Generate abstractive summaries for a batch of texts."""
         ...
 
 
@@ -60,6 +72,7 @@ class LocalEmbedder:
     def __init__(self, model_dir: Path | None = None) -> None:
         self._np, ort, tok = _import_onnx_deps()
         resolved_dir = model_dir or _require_model_dir("all-MiniLM-L6-v2")
+        self._count_tokenizer: Any = tok.Tokenizer.from_file(str(resolved_dir / "tokenizer.json"))
         self._tokenizer: Any = tok.Tokenizer.from_file(str(resolved_dir / "tokenizer.json"))
         self._tokenizer.enable_truncation(max_length=256)
         self._tokenizer.enable_padding(pad_id=0, pad_token="[PAD]")
@@ -67,6 +80,14 @@ class LocalEmbedder:
             str(resolved_dir / "onnx" / "model.onnx"),
             providers=["CPUExecutionProvider"],
         )
+
+    def encode_tokens(self, text: str) -> list[int]:
+        """Encode text into token IDs without truncation."""
+        return list(self._count_tokenizer.encode(text, add_special_tokens=False).ids)
+
+    def decode_tokens(self, token_ids: list[int]) -> str:
+        """Decode token IDs back into text."""
+        return str(self._count_tokenizer.decode(token_ids, skip_special_tokens=True))
 
     def embed(self, texts: list[str]) -> list[list[float]]:
         """Encode texts into L2-normalized float vectors."""
@@ -114,8 +135,12 @@ class LocalSummarizer:
         )
 
     def count_tokens(self, text: str) -> int:
-        """Count tokens using the flan-t5-base tokenizer."""
+        """Count tokens using the distilbart-cnn-6-6 tokenizer."""
         return len(self._tokenizer.encode(text, add_special_tokens=False).ids)
+
+    def summarize_batch(self, texts: list[str]) -> list[str]:
+        """Generate abstractive summaries for a batch of texts."""
+        return [self.summarize(text) for text in texts]
 
     def summarize(self, text: str) -> str:
         """Generate a concise summary from selected source sentences."""
