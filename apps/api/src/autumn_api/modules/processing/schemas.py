@@ -1,40 +1,30 @@
-"""Pydantic schemas for the text processing pipeline."""
+"""Pydantic schemas for document summaries and persisted records."""
 
-from pydantic import BaseModel, Field, field_validator
+from datetime import datetime
+from typing import Literal
 
-
-class ProcessRequest(BaseModel):
-    """Input payload for POST /api/process."""
-
-    text: str = Field(..., description="Raw pasted article or chapter text.")
-
-    @field_validator("text")
-    @classmethod
-    def validate_non_empty_text(cls, value: str) -> str:
-        """Reject empty or whitespace-only text."""
-        stripped = value.strip()
-        if not stripped:
-            raise ValueError("text must not be empty or whitespace only")
-        return stripped
+from pydantic import BaseModel
 
 
-class SentenceItem(BaseModel):
-    """Single indexed sentence with its combined extractive score."""
+class DocumentSummary(BaseModel):
+    """Lightweight metadata for listing saved documents."""
 
-    id: int = Field(..., ge=0)
-    text: str
-    score: float = Field(..., ge=0.0, le=1.0)
-
-
-class SummaryItem(BaseModel):
-    """Single summary sentence linked to original sentence IDs."""
-
-    text: str
-    source_ids: list[int] = Field(default_factory=list)
+    id: int
+    source_type: Literal["pdf", "url", "raw"]
+    source_ref: str | None
+    token_count: int
+    created_at: datetime
+    updated_at: datetime
 
 
-class ProcessedDoc(BaseModel):
-    """Response payload returned by POST /api/process."""
+class DocumentDetail(BaseModel):
+    """Full persisted document and summary returned by GET /api/documents/{id}."""
 
-    sentences: list[SentenceItem]
-    summary: list[SummaryItem]
+    id: int
+    source_type: Literal["pdf", "url", "raw"]
+    source_ref: str | None
+    cleaned_text: str
+    token_count: int
+    summary: str | None
+    created_at: datetime
+    updated_at: datetime

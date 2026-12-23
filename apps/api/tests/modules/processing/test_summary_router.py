@@ -1,0 +1,283 @@
+"""API tests for POST /api/summary SSE stream, concurrency lock, token cap, and persistence."""
+
+import asyncio
+import importlib
+import json
+from collections.abc import AsyncGenerator
+
+import fitz
+import httpx
+import pytest
+from sqlalchemy import select, text
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from autumn_api.core.database import create_engine, get_db, init_db
+from autumn_api.main import app
+from autumn_api.modules.processing.models import Document, DocumentChunk, Job, Summary
+from autumn_api.modules.processing.router import get_embedder, get_summarizer
+
+processing_router = importlib.import_module("autumn_api.modules.processing.router")
+
+
+class FakeEmbedder:
+    """Mock all-MiniLM-L6-v2 embedder."""
+
+    def encode_tokens(self, text: str) -> list[int]:
+        return list(range(len(text.split())))
+
+    def decode_tokens(self, token_ids: list[int]) -> str:
+        return " ".join(f"t{i}" for i in token_ids)
+
+    def embed(self, texts: list[str]) -> list[list[float]]:
+        return [[1.0] + [0.0] * 383 for _ in texts]
+
+
+class FakeSummarizer:
+    """Mock distilbart-cnn-6-6 summarizer."""
+
+    def __init__(self, *, fail: bool = False) -> None:
+        self.fail = fail
+
+    def count_tokens(self, text: str) -> int:
+        return len(text.split())
+
+    def summarize(self, text: str) -> str:
+        if self.fail:
+            raise RuntimeError("Model inference failed")
+        return "Concise mock summary."
+
+    def summarize_batch(self, texts: list[str]) -> list[str]:
+        if self.fail:
+            raise RuntimeError("Batch inference failed")
+        return ["Concise mock summary." for _ in texts]
+
+
+def _parse_sse(raw_body: str) -> list[tuple[str, dict[str, object]]]:
+    events: list[tuple[str, dict[str, object]]] = []
+    for block in raw_body.strip().split("\n\n"):
+        if not block.strip():
+            continue
+        event_name = ""
+        data_line = "{}"
+        for line in block.splitlines():
+            if line.startswith("event:"):
+                event_name = line[len("event:") :].strip()
+            elif line.startswith("data:"):
+                data_line = line[len("data:") :].strip()
+        events.append((event_name, json.loads(data_line)))
+    return events
+
+
+def _make_pdf_bytes(text_content: str) -> bytes:
+    doc = fitz.open()
+    page = doc.new_page()
+    page.insert_text((72, 72), text_content)
+    data = doc.tobytes()
+    doc.close()
+    return data
+
+
+@pytest.fixture
+async def db_override() -> AsyncGenerator[async_sessionmaker[AsyncSession], None]:
+    """Provide an isolated in-memory SQLite session factory for each test."""
+    test_engine = create_engine("sqlite+aiosqlite:///:memory:")
+    await init_db(test_engine)
+    session_factory = async_sessionmaker(
+        bind=test_engine,
+        class_=AsyncSession,
+        expire_on_commit=False,
+    )
+
+    async def _get_test_db() -> AsyncGenerator[AsyncSession, None]:
+        async with session_factory() as session:
+            yield session
+
+    app.dependency_overrides[get_db] = _get_test_db
+    try:
+        yield session_factory
+    finally:
+        app.dependency_overrides.pop(get_db, None)
+        await test_engine.dispose()
+
+
+async def test_summary_raw_streams_sse_and_persists_all_tables(
+    db_override: async_sessionmaker[AsyncSession],
+) -> None:
+    app.dependency_overrides[get_embedder] = lambda: FakeEmbedder()
+    app.dependency_overrides[get_summarizer] = lambda: FakeSummarizer()
+
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            resp = await client.post(
+                "/api/summary",
+                json={"source_type": "raw", "text": "Active recall improves memory retention."},
+            )
+            assert resp.status_code == 200
+            assert resp.headers["content-type"].startswith("text/event-stream")
+            events = _parse_sse(resp.text)
+    finally:
+        app.dependency_overrides.clear()
+
+    names = [name for name, _ in events]
+    assert names == [
+        "cleaning data",
+        "starting Summarizing text",
+        "Summarizing progression",
+        "summary results",
+        "Indexing content",
+        "Indexing complete",
+    ]
+    summary_payload = dict(events)["summary results"]
+    assert summary_payload["summary"] == "Concise mock summary."
+
+    async with db_override() as session:
+        docs = (await session.scalars(select(Document))).all()
+        chunks = (await session.scalars(select(DocumentChunk))).all()
+        summaries = (await session.scalars(select(Summary))).all()
+        jobs = (await session.scalars(select(Job))).all()
+        vec_rows = (await session.execute(text("SELECT chunk_id FROM vec_chunk"))).all()
+
+        assert len(docs) == 1
+        assert docs[0].source_type == "raw"
+        assert len(chunks) == 1
+        assert len(summaries) == 1
+        assert summaries[0].content == "Concise mock summary."
+        assert len(jobs) == 1
+        assert jobs[0].status == "completed"
+        assert jobs[0].finished_at is not None
+        assert len(vec_rows) == 1
+        assert vec_rows[0][0] == chunks[0].id
+
+
+async def test_summary_pdf_emits_fetch_events_and_persists_pdf_source_type(
+    db_override: async_sessionmaker[AsyncSession],
+) -> None:
+    app.dependency_overrides[get_embedder] = lambda: FakeEmbedder()
+    app.dependency_overrides[get_summarizer] = lambda: FakeSummarizer()
+
+    pdf_bytes = _make_pdf_bytes("PDF research paper content about memory.")
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            resp = await client.post(
+                "/api/summary",
+                files={"file": ("paper.pdf", pdf_bytes, "application/pdf")},
+            )
+            assert resp.status_code == 200
+            events = _parse_sse(resp.text)
+    finally:
+        app.dependency_overrides.clear()
+
+    names = [name for name, _ in events]
+    assert names[0] == "fetch_started"
+    assert names[1] == "fetch_done"
+    assert "Indexing complete" in names
+
+    async with db_override() as session:
+        doc = (await session.scalars(select(Document))).one()
+        assert doc.source_type == "pdf"
+        assert doc.source_ref == "paper.pdf"
+
+
+async def test_summary_url_emits_fetch_events_and_persists_url_source_type(
+    monkeypatch: pytest.MonkeyPatch,
+    db_override: async_sessionmaker[AsyncSession],
+) -> None:
+    async def fake_extract_url(url: str) -> str:
+        return f"# Article\n\nExtracted content from {url}."
+
+    monkeypatch.setattr(processing_router, "extract_from_url", fake_extract_url)
+    app.dependency_overrides[get_embedder] = lambda: FakeEmbedder()
+    app.dependency_overrides[get_summarizer] = lambda: FakeSummarizer()
+
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            resp = await client.post(
+                "/api/summary",
+                json={"source_type": "url", "url": "https://example.com/article"},
+            )
+            assert resp.status_code == 200
+            events = _parse_sse(resp.text)
+    finally:
+        app.dependency_overrides.clear()
+
+    names = [name for name, _ in events]
+    assert names[:3] == ["fetch_started", "fetch_done", "cleaning data"]
+
+    async with db_override() as session:
+        doc = (await session.scalars(select(Document))).one()
+        assert doc.source_type == "url"
+        assert doc.source_ref == "https://example.com/article"
+
+
+async def test_summary_rejects_over_25000_tokens_with_413(
+    db_override: async_sessionmaker[AsyncSession],
+) -> None:
+    app.dependency_overrides[get_embedder] = lambda: FakeEmbedder()
+    app.dependency_overrides[get_summarizer] = lambda: FakeSummarizer()
+
+    oversized = " ".join(["word"] * 25_001)
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            resp = await client.post(
+                "/api/summary",
+                json={"source_type": "raw", "text": oversized},
+            )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert resp.status_code == 413
+
+
+async def test_summary_returns_503_busy_when_model_lock_occupied(
+    db_override: async_sessionmaker[AsyncSession],
+) -> None:
+    app.dependency_overrides[get_embedder] = lambda: FakeEmbedder()
+    app.dependency_overrides[get_summarizer] = lambda: FakeSummarizer()
+
+    lock: asyncio.Lock = processing_router.model_lock
+    await lock.acquire()
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            resp = await client.post(
+                "/api/summary",
+                json={"source_type": "raw", "text": "Concurrent request."},
+            )
+    finally:
+        lock.release()
+        app.dependency_overrides.clear()
+
+    assert resp.status_code == 503
+
+
+async def test_summary_emits_error_event_and_marks_job_failed_on_midstream_failure(
+    db_override: async_sessionmaker[AsyncSession],
+) -> None:
+    app.dependency_overrides[get_embedder] = lambda: FakeEmbedder()
+    app.dependency_overrides[get_summarizer] = lambda: FakeSummarizer(fail=True)
+
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            resp = await client.post(
+                "/api/summary",
+                json={"source_type": "raw", "text": "Text that triggers model error."},
+            )
+            assert resp.status_code == 200
+            events = _parse_sse(resp.text)
+    finally:
+        app.dependency_overrides.clear()
+
+    assert events[-1][0] == "error"
+    assert "code" in events[-1][1]
+    assert "Model inference failed" in str(events[-1][1]["message"])
+
+    async with db_override() as session:
+        job = (await session.scalars(select(Job))).one()
+        assert job.status == "failed"
+        assert job.error_msg is not None
+        assert job.finished_at is not None
