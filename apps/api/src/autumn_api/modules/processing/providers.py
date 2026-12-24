@@ -11,8 +11,10 @@ from typing import Any, Protocol
 from autumn_api.core.config import get_settings
 
 _SYSTEM_PROMPT = (
-    "Rewrite the provided text into a smooth, concise abstractive summary. "
-    "Preserve key facts, numbers, and definitions without changing meaning or hallucinating. "
+    "Summarize the provided excerpts clearly and concisely. "
+    "Use only facts, names, numbers, and definitions explicitly stated in the text. "
+    "Do not merge claims or attribute one person's idea to another. "
+    "If topics are unrelated, separate them into short paragraphs or bullet points. "
     "/no_think"
 )
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
@@ -138,7 +140,7 @@ class LocalQwenSummarizer:
         if not prompt_ids:
             return ""
 
-        max_new_tokens = 256
+        max_new_tokens = 384
         repetition_penalty = 1.15
         generated_ids: list[int] = []
         use_kv_cache = bool(self._past_inputs)
@@ -187,17 +189,14 @@ class LocalQwenSummarizer:
                         if past_name in past_kv:
                             past_kv[past_name] = out_val
 
-            if on_progress is not None and ((step + 1) % 16 == 0 or step == 0):
-                on_progress({"completed": step + 1, "total": max_new_tokens})
-
         if on_progress is not None:
-            total = max(1, len(generated_ids))
-            on_progress({"completed": total, "total": total})
+            on_progress({"completed": 1, "total": 1})
 
         decoded = str(self._tokenizer.decode(generated_ids, skip_special_tokens=True)).strip()
         decoded = _THINK_BLOCK_RE.sub("", decoded).strip()
         decoded = re.sub(r"\s+([.,!?;:])", r"\1", decoded)
         decoded = re.sub(r"\s{2,}", " ", decoded)
+        decoded = re.sub(r"(?:\s+[-*•])+$", "", decoded).strip()
         return decoded
 
 
