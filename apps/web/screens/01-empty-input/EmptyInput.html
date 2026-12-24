@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>1. Empty &amp; Input State — Autumn</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config" src="../../tailwind.config.js"></script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"
+      rel="stylesheet"
+    />
+    <style>
+      .material-symbols-outlined {
+        display: inline-block;
+        width: 1em;
+        height: 1em;
+        line-height: 1 !important;
+        box-sizing: content-box;
+        overflow: hidden;
+        white-space: nowrap;
+        direction: ltr;
+        vertical-align: middle;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body class="bg-background text-on-background font-body antialiased">
+    <div class="min-h-screen w-full flex flex-col md:flex-row bg-surface">
+      <!-- Left Sidebar -->
+      <aside
+        class="w-full md:w-[260px] shrink-0 bg-surface-container-low border-b md:border-b-0 md:border-r border-outline-variant md:min-h-screen flex flex-col justify-between p-space-4 gap-space-6"
+      >
+        <div class="flex flex-col gap-space-5">
+          <div class="flex items-center justify-between px-space-1">
+            <div class="flex items-center gap-space-2">
+              <span class="material-symbols-outlined text-[20px] text-primary" aria-hidden="true"
+                >auto_stories</span
+              >
+              <span class="font-headline text-headline-md text-on-surface">Autumn</span>
+            </div>
+            <span class="font-mono text-mono-sm text-on-surface-variant">v1</span>
+          </div>
+
+          <button
+            type="button"
+            class="w-full flex items-center justify-between px-space-3 py-space-2 rounded bg-primary text-on-primary font-label text-label-lg transition-opacity duration-state-change hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+          >
+            <span>Start new</span>
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+          </button>
+
+          <nav aria-label="History" class="flex flex-col gap-space-2">
+            <span class="px-space-2 font-label text-label-md text-on-surface-variant">History</span>
+            <ul class="flex flex-col gap-space-1">
+              <li>
+                <a
+                  href="#"
+                  class="flex items-center gap-space-2 px-space-2 py-space-2 rounded text-on-surface-variant font-body text-body-sm transition-colors duration-state-change hover:bg-surface-container hover:text-on-surface"
+                >
+                  <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true"
+                    >description</span
+                  >
+                  <span class="truncate">Metacognition in Learning</span>
+                </a>
+              </li>
+              <li>
+                <a
+                  href="#"
+                  class="flex items-center gap-space-2 px-space-2 py-space-2 rounded text-on-surface-variant font-body text-body-sm transition-colors duration-state-change hover:bg-surface-container hover:text-on-surface"
+                >
+                  <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true"
+                    >picture_as_pdf</span
+                  >
+                  <span class="truncate">Attention Is All You Need</span>
+                </a>
+              </li>
+              <li>
+                <a
+                  href="#"
+                  class="flex items-center gap-space-2 px-space-2 py-space-2 rounded text-on-surface-variant font-body text-body-sm transition-colors duration-state-change hover:bg-surface-container hover:text-on-surface"
+                >
+                  <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true"
+                    >link</span
+                  >
+                  <span class="truncate">How to Read a Paper</span>
+                </a>
+              </li>
+              <li>
+                <a
+                  href="#"
+                  class="flex items-center gap-space-2 px-space-2 py-space-2 rounded text-on-surface-variant font-body text-body-sm transition-colors duration-state-change hover:bg-surface-container hover:text-on-surface"
+                >
+                  <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true"
+                    >description</span
+                  >
+                  <span class="truncate">Spaced Repetition Systems</span>
+                </a>
+              </li>
+            </ul>
+          </nav>
+        </div>
+
+        <div
+          class="hidden md:flex items-center justify-between pt-space-4 border-t border-outline-variant px-space-1"
+        >
+          <span class="font-label text-label-md text-on-surface-variant">Workspace</span>
+          <span class="font-mono text-mono-sm text-on-surface-variant">⌘K</span>
+        </div>
+      </aside>
+
+      <!-- Main Empty Canvas + Bottom Input -->
+      <main
+        class="flex-1 min-h-screen flex flex-col justify-between p-space-6 md:p-space-8 bg-surface"
+      >
+        <div
+          class="flex-1 flex flex-col items-center justify-center text-center gap-space-3 max-w-md mx-auto"
+        >
+          <div
+            class="w-10 h-10 rounded-md bg-surface-container border border-outline-variant flex items-center justify-center text-on-surface-variant"
+          >
+            <span class="material-symbols-outlined text-[20px]" aria-hidden="true">summarize</span>
+          </div>
+          <h1 class="font-headline text-headline-lg text-on-surface text-balance">
+            What would you like to summarize?
+          </h1>
+          <p class="font-body text-body-md text-on-surface-variant text-pretty">
+            Upload a PDF, paste a URL, or enter raw text below to generate a structured summary.
+          </p>
+        </div>
+
+        <!-- Bottom Input Composer with Live Input Type Indicator -->
+        <section aria-label="Document input" class="w-full max-w-2xl mx-auto">
+          <div
+            class="bg-surface-container border border-outline-variant rounded-lg p-space-3 flex flex-col gap-space-3"
+          >
+            <!-- Detected Input Type Row -->
+            <div class="flex items-center justify-between gap-space-2">
+              <div class="flex items-center gap-space-2">
+                <span class="font-label text-label-md text-on-surface-variant">Detected:</span>
+                <span
+                  id="type-badge"
+                  class="inline-flex items-center gap-space-1 px-space-2 py-0.5 rounded-sm bg-surface-container-high border border-outline text-on-surface font-mono text-mono-sm transition-transform duration-state-change"
+                >
+                  <span
+                    id="type-icon"
+                    class="material-symbols-outlined text-[14px]"
+                    aria-hidden="true"
+                    >article</span
+                  >
+                  <span id="type-label">Text</span>
+                </span>
+              </div>
+
+              <div
+                class="flex items-center gap-space-1"
+                role="group"
+                aria-label="Sample input types"
+              >
+                <button
+                  type="button"
+                  data-sample="pdf"
+                  class="px-space-2 py-0.5 rounded-sm text-on-surface-variant font-mono text-mono-sm hover:bg-surface-container-high hover:text-on-surface transition-colors duration-state-change"
+                >
+                  PDF
+                </button>
+                <button
+                  type="button"
+                  data-sample="url"
+                  class="px-space-2 py-0.5 rounded-sm text-on-surface-variant font-mono text-mono-sm hover:bg-surface-container-high hover:text-on-surface transition-colors duration-state-change"
+                >
+                  URL
+                </button>
+                <button
+                  type="button"
+                  data-sample="text"
+                  class="px-space-2 py-0.5 rounded-sm bg-surface-container-high text-on-surface font-mono text-mono-sm transition-colors duration-state-change"
+                >
+                  Text
+                </button>
+              </div>
+            </div>
+
+            <!-- Input Box -->
+            <div class="flex items-end gap-space-3">
+              <label for="source-input" class="sr-only">Paste PDF, URL, or raw text</label>
+              <textarea
+                id="source-input"
+                rows="2"
+                placeholder="Paste a URL, drop a PDF, or type raw text..."
+                class="flex-1 bg-surface-container-lowest border border-outline-variant rounded px-space-3 py-space-2 text-body-md text-on-surface placeholder:text-on-surface-variant focus:border-primary focus:ring-0 resize-none"
+              ></textarea>
+              <button
+                type="button"
+                aria-label="Summarize input"
+                class="w-10 h-10 shrink-0 rounded bg-primary text-on-primary flex items-center justify-center transition-opacity duration-state-change hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+              >
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true"
+                  >arrow_forward</span
+                >
+              </button>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      ;(function () {
+        const badge = document.getElementById("type-badge")
+        const icon = document.getElementById("type-icon")
+        const label = document.getElementById("type-label")
+        const input = document.getElementById("source-input")
+        const buttons = document.querySelectorAll("[data-sample]")
+
+        function setType(type) {
+          badge.classList.add("scale-105")
+          setTimeout(() => badge.classList.remove("scale-105"), 150)
+          if (type === "pdf") {
+            icon.textContent = "picture_as_pdf"
+            label.textContent = "PDF"
+          } else if (type === "url") {
+            icon.textContent = "link"
+            label.textContent = "URL"
+          } else {
+            icon.textContent = "article"
+            label.textContent = "Text"
+          }
+          buttons.forEach((btn) => {
+            const active = btn.getAttribute("data-sample") === type
+            btn.classList.toggle("bg-surface-container-high", active)
+            btn.classList.toggle("text-on-surface", active)
+            btn.classList.toggle("text-on-surface-variant", !active)
+          })
+        }
+
+        input.addEventListener("input", () => {
+          const val = input.value.trim().toLowerCase()
+          if (val.endsWith(".pdf")) setType("pdf")
+          else if (val.startsWith("http://") || val.startsWith("https://")) setType("url")
+          else setType("text")
+        })
+
+        buttons.forEach((btn) => {
+          btn.addEventListener("click", () => {
+            const kind = btn.getAttribute("data-sample")
+            if (kind === "pdf") input.value = "metacognition_learning_study.pdf"
+            else if (kind === "url")
+              input.value = "https://plato.stanford.edu/entries/metacognition/"
+            else input.value = "Metacognition is an awareness of one's thought processes..."
+            setType(kind)
+          })
+        })
+      })()
+    </script>
+  </body>
+</html>
