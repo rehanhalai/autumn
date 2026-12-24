@@ -1,4 +1,4 @@
-"""Download ONNX local CPU models into apps/api/models/."""
+"""Download ONNX local CPU Qwen3-0.6B-Instruct model into apps/api/models/."""
 
 import importlib
 import subprocess
@@ -20,35 +20,28 @@ def _ensure_local_ai_deps(api_dir: Path) -> object:
 
 
 def main() -> None:
-    """Download ONNX all-MiniLM-L6-v2 and flan-t5-base into apps/api/models/."""
+    """Download ONNX Qwen3-0.6B-Instruct into apps/api/models/Qwen3-0.6B-Instruct."""
     api_dir = Path(__file__).resolve().parent.parent
     hf_hub = _ensure_local_ai_deps(api_dir)
 
     models_dir = api_dir / "models"
-    embed_dir = models_dir / "all-MiniLM-L6-v2"
-    summary_dir = models_dir / "distilbart-cnn-6-6"
+    qwen_dir = models_dir / "Qwen3-0.6B-Instruct"
     models_dir.mkdir(parents=True, exist_ok=True)
 
-    print(f"Downloading ONNX all-MiniLM-L6-v2 to {embed_dir}...")
+    print(f"Downloading ONNX Qwen3-0.6B-Instruct to {qwen_dir}...")
     hf_hub.snapshot_download(  # type: ignore[attr-defined]
-        repo_id="Xenova/all-MiniLM-L6-v2",
-        local_dir=str(embed_dir),
-        allow_patterns=["onnx/model.onnx", "tokenizer.json", "config.json"],
-    )
-
-    print(f"Downloading ONNX distilbart-cnn-6-6 to {summary_dir}...")
-    hf_hub.snapshot_download(  # type: ignore[attr-defined]
-        repo_id="Xenova/distilbart-cnn-6-6",
-        local_dir=str(summary_dir),
+        repo_id="onnx-community/Qwen3-0.6B-ONNX",
+        local_dir=str(qwen_dir),
         allow_patterns=[
-            "onnx/encoder_model.onnx",
-            "onnx/decoder_model.onnx",
+            "onnx/model_q4.onnx",
+            "onnx/model_q4.onnx_data",
             "tokenizer.json",
+            "tokenizer_config.json",
             "config.json",
         ],
     )
 
-    print("Done. ONNX models saved to apps/api/models/.")
+    print("Done. Qwen3-0.6B-Instruct ONNX model saved to apps/api/models/Qwen3-0.6B-Instruct.")
 
 
 if __name__ == "__main__":

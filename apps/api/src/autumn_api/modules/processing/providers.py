@@ -1,31 +1,25 @@
-"""Model provider protocols and lazy local CPU ONNX implementations."""
+"""Model provider protocol and lazy local CPU ONNX Qwen3-0.6B-Instruct implementation."""
 
 import importlib
+import json
+import re
+from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Protocol
 
 from autumn_api.core.config import get_settings
 
+_SYSTEM_PROMPT = (
+    "Rewrite the provided text into a smooth, concise abstractive summary. "
+    "Preserve key facts, numbers, and definitions without changing meaning or hallucinating. "
+    "/no_think"
+)
+_THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+
 
 class LocalAIUnavailableError(RuntimeError):
     """Raised when optional local-ai ML dependencies or weights are missing."""
-
-
-class Embedder(Protocol):
-    """Protocol for sentence embedding providers."""
-
-    def encode_tokens(self, text: str) -> list[int]:
-        """Encode text into token IDs without truncation."""
-        ...
-
-    def decode_tokens(self, token_ids: list[int]) -> str:
-        """Decode token IDs back into text."""
-        ...
-
-    def embed(self, texts: list[str]) -> list[list[float]]:
-        """Encode texts into L2-normalized embedding vectors."""
-        ...
 
 
 class Summarizer(Protocol):
@@ -35,12 +29,13 @@ class Summarizer(Protocol):
         """Count tokens for budget enforcement."""
         ...
 
-    def summarize(self, text: str) -> str:
+    def summarize(
+        self,
+        text: str,
+        *,
+        on_progress: Callable[[dict[str, int]], None] | None = None,
+    ) -> str:
         """Generate a concise abstractive summary."""
-        ...
-
-    def summarize_batch(self, texts: list[str]) -> list[str]:
-        """Generate abstractive summaries for a batch of texts."""
         ...
 
 
@@ -66,137 +61,147 @@ def _require_model_dir(folder_name: str) -> Path:
     return model_dir
 
 
-class LocalEmbedder:
-    """CPU-only ONNX embedder using all-MiniLM-L6-v2."""
+def _resolve_onnx_model_path(model_dir: Path) -> Path:
+    candidates = [
+        model_dir / "onnx" / "model_q4.onnx",
+        model_dir / "onnx" / "model_int8.onnx",
+        model_dir / "onnx" / "model_uint8.onnx",
+        model_dir / "onnx" / "model.onnx",
+    ]
+    for path in candidates:
+        if path.exists():
+            return path
+    raise LocalAIUnavailableError(
+        f"No ONNX model file found under '{model_dir / 'onnx'}'. Run: pnpm download:models"
+    )
+
+
+class LocalQwenSummarizer:
+    """CPU-only ONNX causal LM summarizer using Qwen3-0.6B-Instruct."""
 
     def __init__(self, model_dir: Path | None = None) -> None:
         self._np, ort, tok = _import_onnx_deps()
-        resolved_dir = model_dir or _require_model_dir("all-MiniLM-L6-v2")
-        self._count_tokenizer: Any = tok.Tokenizer.from_file(str(resolved_dir / "tokenizer.json"))
+        resolved_dir = model_dir or _require_model_dir("Qwen3-0.6B-Instruct")
         self._tokenizer: Any = tok.Tokenizer.from_file(str(resolved_dir / "tokenizer.json"))
-        self._tokenizer.enable_truncation(max_length=256)
-        self._tokenizer.enable_padding(pad_id=0, pad_token="[PAD]")
         self._session: Any = ort.InferenceSession(
-            str(resolved_dir / "onnx" / "model.onnx"),
+            str(_resolve_onnx_model_path(resolved_dir)),
             providers=["CPUExecutionProvider"],
         )
+        self._input_names: set[str] = {inp.name for inp in self._session.get_inputs()}
+        self._output_names: list[str] = [out.name for out in self._session.get_outputs()]
+        self._past_inputs: list[Any] = [
+            inp for inp in self._session.get_inputs() if inp.name.startswith("past_key_values.")
+        ]
 
-    def encode_tokens(self, text: str) -> list[int]:
-        """Encode text into token IDs without truncation."""
-        return list(self._count_tokenizer.encode(text, add_special_tokens=False).ids)
+        config_path = resolved_dir / "config.json"
+        config = json.loads(config_path.read_text(encoding="utf-8")) if config_path.exists() else {}
+        self._num_kv_heads: int = int(config.get("num_key_value_heads", 8))
+        hidden_size = int(config.get("hidden_size", 1024))
+        num_attn_heads = int(config.get("num_attention_heads", 16))
+        self._head_dim: int = int(config.get("head_dim", hidden_size // max(1, num_attn_heads)))
 
-    def decode_tokens(self, token_ids: list[int]) -> str:
-        """Decode token IDs back into text."""
-        return str(self._count_tokenizer.decode(token_ids, skip_special_tokens=True))
-
-    def embed(self, texts: list[str]) -> list[list[float]]:
-        """Encode texts into L2-normalized float vectors."""
-        if not texts:
-            return []
-        np = self._np
-        encodings = self._tokenizer.encode_batch(texts)
-        input_ids = np.array([enc.ids for enc in encodings], dtype=np.int64)
-        attention_mask = np.array([enc.attention_mask for enc in encodings], dtype=np.int64)
-        token_type_ids = np.zeros_like(input_ids, dtype=np.int64)
-
-        outputs = self._session.run(
-            None,
-            {
-                "input_ids": input_ids,
-                "attention_mask": attention_mask,
-                "token_type_ids": token_type_ids,
-            },
-        )
-        token_embeddings = outputs[0]
-        mask_expanded = np.expand_dims(attention_mask, axis=-1).astype(np.float32)
-        summed = np.sum(token_embeddings * mask_expanded, axis=1)
-        counts = np.clip(np.sum(mask_expanded, axis=1), a_min=1e-9, a_max=None)
-        pooled = summed / counts
-        norms = np.clip(np.linalg.norm(pooled, axis=1, keepdims=True), a_min=1e-9, a_max=None)
-        normalized = pooled / norms
-        return [vec.tolist() for vec in normalized]
-
-
-class LocalSummarizer:
-    """CPU-only ONNX Seq2Seq summarizer using distilbart-cnn-6-6."""
-
-    def __init__(self, model_dir: Path | None = None) -> None:
-        self._np, ort, tok = _import_onnx_deps()
-        resolved_dir = model_dir or _require_model_dir("distilbart-cnn-6-6")
-        self._tokenizer: Any = tok.Tokenizer.from_file(str(resolved_dir / "tokenizer.json"))
-        self._tokenizer.enable_truncation(max_length=1024)
-        self._encoder: Any = ort.InferenceSession(
-            str(resolved_dir / "onnx" / "encoder_model.onnx"),
-            providers=["CPUExecutionProvider"],
-        )
-        self._decoder: Any = ort.InferenceSession(
-            str(resolved_dir / "onnx" / "decoder_model.onnx"),
-            providers=["CPUExecutionProvider"],
-        )
+        eos_ids: list[int] = []
+        for token_str in ("<|im_end|>", "<|endoftext|>"):
+            tid = self._tokenizer.token_to_id(token_str)
+            if tid is not None:
+                eos_ids.append(int(tid))
+        self._eos_token_ids: set[int] = set(eos_ids)
 
     def count_tokens(self, text: str) -> int:
-        """Count tokens using the distilbart-cnn-6-6 tokenizer."""
+        """Count tokens using the Qwen3-0.6B-Instruct tokenizer."""
         return len(self._tokenizer.encode(text, add_special_tokens=False).ids)
 
-    def summarize_batch(self, texts: list[str]) -> list[str]:
-        """Generate abstractive summaries for a batch of texts."""
-        return [self.summarize(text) for text in texts]
+    def _build_prompt(self, text: str) -> str:
+        return (
+            f"<|im_start|>system\n{_SYSTEM_PROMPT}<|im_end|>\n"
+            f"<|im_start|>user\n{text}<|im_end|>\n"
+            "<|im_start|>assistant\n"
+        )
 
-    def summarize(self, text: str) -> str:
-        """Generate a concise summary from selected source sentences."""
+    def _init_past_kv(self) -> dict[str, Any]:
         np = self._np
-        encoded = self._tokenizer.encode(text)
-        input_ids = np.array([encoded.ids], dtype=np.int64)
-        attention_mask = np.array([encoded.attention_mask], dtype=np.int64)
+        return {
+            inp.name: np.zeros((1, self._num_kv_heads, 0, self._head_dim), dtype=np.float32)
+            for inp in self._past_inputs
+        }
 
-        encoder_hidden = self._encoder.run(
-            None,
-            {"input_ids": input_ids, "attention_mask": attention_mask},
-        )[0]
+    def summarize(
+        self,
+        text: str,
+        *,
+        on_progress: Callable[[dict[str, int]], None] | None = None,
+    ) -> str:
+        """Generate an abstractive summary using Qwen3-0.6B-Instruct."""
+        np = self._np
+        prompt = self._build_prompt(text)
+        prompt_ids = list(self._tokenizer.encode(prompt, add_special_tokens=False).ids)
+        if not prompt_ids:
+            return ""
 
-        decoder_ids = [2]
-        eos_token_id = 2
-        min_new_tokens = 60
         max_new_tokens = 256
-        no_repeat_ngram_size = 3
+        repetition_penalty = 1.15
+        generated_ids: list[int] = []
+        use_kv_cache = bool(self._past_inputs)
+        past_kv = self._init_past_kv() if use_kv_cache else {}
 
+        all_ids = list(prompt_ids)
         for step in range(max_new_tokens):
-            dec_input = np.array([decoder_ids], dtype=np.int64)
-            logits = self._decoder.run(
-                None,
-                {
-                    "input_ids": dec_input,
-                    "encoder_hidden_states": encoder_hidden,
-                    "encoder_attention_mask": attention_mask,
-                },
-            )[0]
-            next_logits = logits[0, -1, :].copy()
-            if step < min_new_tokens:
-                next_logits[eos_token_id] = float("-inf")
-            if len(decoder_ids) >= no_repeat_ngram_size:
-                prefix = tuple(decoder_ids[-(no_repeat_ngram_size - 1) :])
-                for idx in range(len(decoder_ids) - no_repeat_ngram_size + 1):
-                    if tuple(decoder_ids[idx : idx + no_repeat_ngram_size - 1]) == prefix:
-                        next_logits[decoder_ids[idx + no_repeat_ngram_size - 1]] = float("-inf")
-            next_token = int(np.argmax(next_logits))
-            if next_token == eos_token_id:
-                break
-            decoder_ids.append(next_token)
+            if use_kv_cache and step > 0:
+                step_input_ids = np.array([[generated_ids[-1]]], dtype=np.int64)
+            else:
+                step_input_ids = np.array([all_ids], dtype=np.int64)
 
-        decoded = str(self._tokenizer.decode(decoder_ids[1:], skip_special_tokens=True)).strip()
-        last_punct = max(decoded.rfind("."), decoded.rfind("!"), decoded.rfind("?"))
-        if last_punct != -1:
-            return decoded[: last_punct + 1].strip()
+            seq_len = len(all_ids)
+            feeds: dict[str, Any] = {"input_ids": step_input_ids}
+            if "attention_mask" in self._input_names:
+                feeds["attention_mask"] = np.ones((1, seq_len), dtype=np.int64)
+            if "position_ids" in self._input_names:
+                if use_kv_cache and step > 0:
+                    feeds["position_ids"] = np.array([[seq_len - 1]], dtype=np.int64)
+                else:
+                    feeds["position_ids"] = np.arange(seq_len, dtype=np.int64).reshape(1, -1)
+            if use_kv_cache:
+                feeds.update(past_kv)
+
+            outputs = self._session.run(None, feeds)
+            logits = outputs[0]
+            next_logits = logits[0, -1, :].copy()
+
+            for seen_id in set(generated_ids):
+                if next_logits[seen_id] > 0:
+                    next_logits[seen_id] /= repetition_penalty
+                else:
+                    next_logits[seen_id] *= repetition_penalty
+
+            next_token = int(np.argmax(next_logits))
+            if next_token in self._eos_token_ids:
+                break
+
+            generated_ids.append(next_token)
+            all_ids.append(next_token)
+
+            if use_kv_cache:
+                for out_name, out_val in zip(self._output_names[1:], outputs[1:], strict=False):
+                    if out_name.startswith("present."):
+                        past_name = "past_key_values." + out_name[len("present.") :]
+                        if past_name in past_kv:
+                            past_kv[past_name] = out_val
+
+            if on_progress is not None and ((step + 1) % 16 == 0 or step == 0):
+                on_progress({"completed": step + 1, "total": max_new_tokens})
+
+        if on_progress is not None:
+            total = max(1, len(generated_ids))
+            on_progress({"completed": total, "total": total})
+
+        decoded = str(self._tokenizer.decode(generated_ids, skip_special_tokens=True)).strip()
+        decoded = _THINK_BLOCK_RE.sub("", decoded).strip()
+        decoded = re.sub(r"\s+([.,!?;:])", r"\1", decoded)
+        decoded = re.sub(r"\s{2,}", " ", decoded)
         return decoded
 
 
 @lru_cache(maxsize=1)
-def get_local_embedder() -> LocalEmbedder:
-    """Return cached local embedder instance."""
-    return LocalEmbedder()
-
-
-@lru_cache(maxsize=1)
-def get_local_summarizer() -> LocalSummarizer:
-    """Return cached local summarizer instance."""
-    return LocalSummarizer()
+def get_local_summarizer() -> LocalQwenSummarizer:
+    """Return cached local Qwen3-0.6B-Instruct summarizer instance."""
+    return LocalQwenSummarizer()
