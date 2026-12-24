@@ -12,7 +12,6 @@ dependencies = [
     "pymupdf>=2.3",
     "python-multipart>=0.0.37",
     "sqlalchemy[asyncio]>=2.0.36",
-    "sqlite-vec>=0.1.9",
     "trafilatura>=2.4.0",
     "uvicorn[standard]>=0.32.0",
 ]
