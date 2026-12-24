@@ -6,11 +6,10 @@ from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
 from typing import Annotated, Any, cast
 
-import sqlite_vec
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.datastructures import UploadFile
 
@@ -22,16 +21,11 @@ from autumn_api.modules.processing.ingestion import (
     extract_from_pdf,
     extract_from_url,
 )
-from autumn_api.modules.processing.models import Document, DocumentChunk, Job, Summary
-from autumn_api.modules.processing.pipeline import (
-    embed_chunk_mean_pooled,
-    summarize_hierarchically,
-)
+from autumn_api.modules.processing.models import Document, Job, Summary
+from autumn_api.modules.processing.pipeline import run_summarization_pipeline
 from autumn_api.modules.processing.providers import (
-    Embedder,
     LocalAIUnavailableError,
     Summarizer,
-    get_local_embedder,
     get_local_summarizer,
 )
 from autumn_api.modules.processing.schemas import DocumentDetail, DocumentSummary
@@ -43,17 +37,6 @@ model_lock = asyncio.Lock()
 
 def _format_sse(event: str, data: dict[str, Any]) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
-
-
-def get_embedder() -> Embedder:
-    """Dependency provider for the sentence embedder."""
-    try:
-        return get_local_embedder()
-    except LocalAIUnavailableError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=str(exc),
-        ) from exc
 
 
 def get_summarizer() -> Summarizer:
@@ -78,7 +61,6 @@ async def _parse_summary_input(
         upload = form.get("file")
         url_val = str(form.get("url") or "").strip() or None
         text_val = str(form.get("text") or "").strip() or None
-        explicit_type = str(form.get("source_type") or "").strip().lower()
 
         if isinstance(upload, UploadFile):
             pdf_bytes = await upload.read()
@@ -131,11 +113,10 @@ async def _parse_summary_input(
 @router.post("/summary")
 async def summarize_document(
     request: Request,
-    embedder: Annotated[Embedder, Depends(get_embedder)],
     summarizer: Annotated[Summarizer, Depends(get_summarizer)],
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> StreamingResponse:
-    """Ingest PDF/URL/RAW text, summarize hierarchically, index chunks, and stream SSE."""
+    """Ingest PDF/URL/RAW text, clean, extract/summarize with Qwen3, and stream SSE."""
     if model_lock.locked():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -153,7 +134,11 @@ async def summarize_document(
         if source_type == "pdf":
             initial_events.append(("fetch_started", {"source_type": "pdf", "ref": source_ref}))
             try:
-                extracted = await run_in_threadpool(extract_from_pdf, pdf_bytes or b"")
+                extracted = await run_in_threadpool(
+                    extract_from_pdf,
+                    pdf_bytes or b"",
+                    max_bytes=settings.max_pdf_bytes,
+                )
             except ValueError as exc:
                 raise HTTPException(
                     status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
@@ -221,12 +206,13 @@ async def summarize_document(
                 def _on_progress(info: dict[str, int]) -> None:
                     loop.call_soon_threadsafe(progress_queue.put_nowait, info)
 
-                def _run_summarize() -> tuple[str, list[str]]:
+                def _run_summarize() -> str:
                     try:
-                        return summarize_hierarchically(
+                        return run_summarization_pipeline(
                             cleaned,
                             summarizer,
-                            batch_size=settings.summarize_batch_size,
+                            extractive_threshold=settings.extractive_threshold_tokens,
+                            extractive_target_tokens=settings.extractive_target_tokens,
                             on_progress=_on_progress,
                         )
                     finally:
@@ -239,38 +225,10 @@ async def summarize_document(
                         break
                     yield _format_sse("Summarizing progression", progress)
 
-                final_summary, l1_chunks = await sum_task
+                final_summary = await sum_task
 
                 summary_row = Summary(doc_id=doc_id, content=final_summary)
                 db.add(summary_row)
-                await db.commit()
-
-                yield _format_sse(
-                    "summary results",
-                    {"doc_id": doc_id, "summary": final_summary, "token_count": token_count},
-                )
-
-                yield _format_sse("Indexing content", {"total_chunks": len(l1_chunks)})
-
-                for idx, chunk_text in enumerate(l1_chunks):
-                    chunk_tokens = await run_in_threadpool(summarizer.count_tokens, chunk_text)
-                    chunk_row = DocumentChunk(
-                        doc_id=doc_id,
-                        chunk_idx=idx,
-                        content=chunk_text,
-                        token_count=chunk_tokens,
-                    )
-                    db.add(chunk_row)
-                    await db.flush()
-
-                    vec = await run_in_threadpool(embed_chunk_mean_pooled, chunk_text, embedder)
-                    await db.execute(
-                        text(
-                            "INSERT INTO vec_chunk(chunk_id, embedding) "
-                            "VALUES (:chunk_id, :embedding)"
-                        ),
-                        {"chunk_id": chunk_row.id, "embedding": sqlite_vec.serialize_float32(vec)},
-                    )
 
                 job_row = await db.get(Job, job_id)
                 if job_row is not None:
@@ -279,8 +237,8 @@ async def summarize_document(
                 await db.commit()
 
                 yield _format_sse(
-                    "Indexing complete",
-                    {"doc_id": doc_id, "chunk_count": len(l1_chunks)},
+                    "summary results",
+                    {"doc_id": doc_id, "summary": final_summary, "token_count": token_count},
                 )
             except Exception as exc:
                 await db.rollback()

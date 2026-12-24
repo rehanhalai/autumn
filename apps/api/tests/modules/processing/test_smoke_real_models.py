@@ -1,11 +1,11 @@
-"""Real-model smoke test using local ONNX distilbart-cnn-6-6 and all-MiniLM-L6-v2."""
+"""Real-model smoke test using local ONNX Qwen3-0.6B-Instruct."""
 
 from collections.abc import AsyncGenerator
 from pathlib import Path
 
 import httpx
 import pytest
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from autumn_api.core.config import get_settings
@@ -16,13 +16,10 @@ from tests.modules.processing.test_summary_router import _parse_sse
 
 
 async def test_summary_real_models_smoke() -> None:
-    """End-to-end smoke test against real distilbart-cnn-6-6 and all-MiniLM-L6-v2 ONNX models."""
+    """End-to-end smoke test against real Qwen3-0.6B-Instruct ONNX model."""
     models_dir = Path(get_settings().models_dir)
-    if (
-        not (models_dir / "distilbart-cnn-6-6").exists()
-        or not (models_dir / "all-MiniLM-L6-v2").exists()
-    ):
-        pytest.skip("Local ONNX models not downloaded")
+    if not (models_dir / "Qwen3-0.6B-Instruct").exists():
+        pytest.skip("Local Qwen3-0.6B-Instruct ONNX model not downloaded")
 
     test_engine = create_engine("sqlite+aiosqlite:///:memory:")
     await init_db(test_engine)
@@ -47,7 +44,7 @@ async def test_summary_real_models_smoke() -> None:
         )
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(
-            transport=transport, base_url="http://testserver", timeout=60.0
+            transport=transport, base_url="http://testserver", timeout=120.0
         ) as client:
             resp = await client.post(
                 "/api/summary",
@@ -57,7 +54,7 @@ async def test_summary_real_models_smoke() -> None:
         events = _parse_sse(resp.text)
         event_names = [name for name, _ in events]
         assert "summary results" in event_names
-        assert event_names[-1] == "Indexing complete"
+        assert event_names[-1] == "summary results"
 
         summary_text = str(dict(events)["summary results"]["summary"])
         assert len(summary_text) > 10
@@ -65,10 +62,8 @@ async def test_summary_real_models_smoke() -> None:
         async with session_factory() as session:
             summary_row = (await session.scalars(select(Summary))).one()
             job_row = (await session.scalars(select(Job))).one()
-            vec_count = (await session.execute(text("SELECT COUNT(*) FROM vec_chunk"))).scalar_one()
             assert summary_row.content == summary_text
             assert job_row.status == "completed"
-            assert vec_count == 1
     finally:
         app.dependency_overrides.pop(get_db, None)
         await test_engine.dispose()

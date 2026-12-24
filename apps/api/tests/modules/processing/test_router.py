@@ -11,7 +11,6 @@ from autumn_api.core.database import create_engine, get_db, init_db
 from autumn_api.main import app
 from autumn_api.modules.processing.models import Document, Summary
 from autumn_api.modules.processing.providers import LocalAIUnavailableError
-from autumn_api.modules.processing.router import get_summarizer
 
 
 @pytest.fixture
@@ -79,8 +78,7 @@ async def test_summary_endpoint_returns_503_when_local_ai_missing(
         raise LocalAIUnavailableError("Local AI dependencies are not installed.")
 
     processing_router = importlib.import_module("autumn_api.modules.processing.router")
-    monkeypatch.setattr(processing_router, "get_local_embedder", raise_unavailable)
-    app.dependency_overrides[get_summarizer] = lambda: object()
+    monkeypatch.setattr(processing_router, "get_local_summarizer", raise_unavailable)
 
     try:
         transport = httpx.ASGITransport(app=app)
