@@ -1,7 +1,183 @@
-"""Extractive sentence scoring (Centroid + TextRank) and MMR selection."""
+"""TF-IDF vectorization, Centroid + TextRank scoring, and DPP diversity selection."""
 
 import math
+import re
+from collections import Counter
 from collections.abc import Callable
+
+_WORD_RE = re.compile(r"[a-z0-9]+")
+
+_STOPWORDS: frozenset[str] = frozenset(
+    {
+        "a",
+        "about",
+        "above",
+        "after",
+        "again",
+        "against",
+        "all",
+        "am",
+        "an",
+        "and",
+        "any",
+        "are",
+        "as",
+        "at",
+        "be",
+        "because",
+        "been",
+        "before",
+        "being",
+        "below",
+        "between",
+        "both",
+        "but",
+        "by",
+        "can",
+        "did",
+        "do",
+        "does",
+        "doing",
+        "don",
+        "down",
+        "during",
+        "each",
+        "few",
+        "for",
+        "from",
+        "further",
+        "had",
+        "has",
+        "have",
+        "having",
+        "he",
+        "her",
+        "here",
+        "hers",
+        "herself",
+        "him",
+        "himself",
+        "his",
+        "how",
+        "i",
+        "if",
+        "in",
+        "into",
+        "is",
+        "it",
+        "its",
+        "itself",
+        "just",
+        "me",
+        "more",
+        "most",
+        "my",
+        "myself",
+        "no",
+        "nor",
+        "not",
+        "now",
+        "of",
+        "off",
+        "on",
+        "once",
+        "only",
+        "or",
+        "other",
+        "our",
+        "ours",
+        "ourselves",
+        "out",
+        "over",
+        "own",
+        "s",
+        "same",
+        "she",
+        "should",
+        "so",
+        "some",
+        "such",
+        "t",
+        "than",
+        "that",
+        "the",
+        "their",
+        "theirs",
+        "them",
+        "themselves",
+        "then",
+        "there",
+        "these",
+        "they",
+        "this",
+        "those",
+        "through",
+        "to",
+        "too",
+        "under",
+        "until",
+        "up",
+        "very",
+        "was",
+        "we",
+        "were",
+        "what",
+        "when",
+        "where",
+        "which",
+        "while",
+        "who",
+        "whom",
+        "why",
+        "will",
+        "with",
+        "you",
+        "your",
+        "yours",
+        "yourself",
+        "yourselves",
+    }
+)
+
+
+def compute_tfidf_vectors(sentences: list[str]) -> list[list[float]]:
+    """Compute L2-normalized TF-IDF vectors with stopwords removed for scoring."""
+    n = len(sentences)
+    if n == 0:
+        return []
+
+    tokenized: list[list[str]] = [
+        [w for w in _WORD_RE.findall(s.lower()) if w not in _STOPWORDS] for s in sentences
+    ]
+
+    df: Counter[str] = Counter()
+    for terms in tokenized:
+        df.update(set(terms))
+
+    vocab = sorted(df.keys())
+    if not vocab:
+        return [[0.0] for _ in sentences]
+
+    term_to_idx = {term: idx for idx, term in enumerate(vocab)}
+    idf = [math.log((1.0 + n) / (1.0 + df[term])) + 1.0 for term in vocab]
+
+    vectors: list[list[float]] = []
+    for terms in tokenized:
+        vec = [0.0] * len(vocab)
+        if not terms:
+            vectors.append(vec)
+            continue
+        counts = Counter(terms)
+        total = float(len(terms))
+        for term, cnt in counts.items():
+            idx = term_to_idx[term]
+            vec[idx] = (cnt / total) * idf[idx]
+        norm = math.sqrt(sum(v * v for v in vec))
+        if norm > 0.0:
+            vec = [v / norm for v in vec]
+        vectors.append(vec)
+
+    return vectors
 
 
 def dot_product(vec_a: list[float], vec_b: list[float]) -> float:
@@ -89,41 +265,40 @@ def score_sentences(embeddings: list[list[float]]) -> list[float]:
     return [0.5 * c + 0.5 * t for c, t in zip(centroid, textrank, strict=True)]
 
 
-def select_mmr_sentences(
+def select_dpp_sentences(
     sentences: list[str],
     embeddings: list[list[float]],
     scores: list[float],
     count_tokens: Callable[[str], int],
     *,
-    lambda_param: float = 0.7,
-    max_tokens: int = 512,
+    max_tokens: int = 500,
+    quality_alpha: float = 0.5,
 ) -> list[int]:
-    """Select diverse high-scoring sentence indices within token budget in original order."""
+    """Select a diverse high-scoring subset via greedy MAP DPP in original reading order."""
     n = len(sentences)
     if n == 0:
         return []
 
-    selected: list[int] = []
+    qualities = [math.exp(quality_alpha * s) for s in scores]
+    kernel: list[list[float]] = [
+        [
+            qualities[i] * max(0.0, cosine_similarity(embeddings[i], embeddings[j])) * qualities[j]
+            if i != j
+            else qualities[i] * qualities[i]
+            for j in range(n)
+        ]
+        for i in range(n)
+    ]
+
+    d2 = [kernel[i][i] for i in range(n)]
+    c: list[list[float]] = [[] for _ in range(n)]
     remaining = set(range(n))
+    selected: list[int] = []
     used_tokens = 0
 
     while remaining:
-        best_idx: int | None = None
-        best_mmr = float("-inf")
-
-        for idx in remaining:
-            relevance = scores[idx]
-            redundancy = (
-                max(cosine_similarity(embeddings[idx], embeddings[s]) for s in selected)
-                if selected
-                else 0.0
-            )
-            mmr_score = lambda_param * relevance - (1.0 - lambda_param) * redundancy
-            if mmr_score > best_mmr:
-                best_mmr = mmr_score
-                best_idx = idx
-
-        if best_idx is None:
+        best_idx = max(remaining, key=lambda idx: d2[idx])
+        if d2[best_idx] <= 1e-12:
             break
 
         candidate_tokens = count_tokens(sentences[best_idx])
@@ -135,37 +310,15 @@ def select_mmr_sentences(
         remaining.remove(best_idx)
         used_tokens += candidate_tokens
 
-        if used_tokens >= max_tokens:
+        if used_tokens >= max_tokens or not remaining:
             break
 
+        denom = math.sqrt(d2[best_idx])
+        c_best = c[best_idx]
+        for i in list(remaining):
+            proj = sum(a * b for a, b in zip(c_best, c[i], strict=True))
+            e_i = (kernel[best_idx][i] - proj) / denom
+            c[i].append(e_i)
+            d2[i] = max(0.0, d2[i] - e_i * e_i)
+
     return sorted(selected)
-
-
-def chunk_sentences_by_tokens(
-    sentences: list[str],
-    count_tokens: Callable[[str], int],
-    *,
-    max_chunk_tokens: int = 900,
-) -> list[str]:
-    """Group ordered sentences into text chunks within max_chunk_tokens."""
-    if not sentences:
-        return []
-
-    chunks: list[str] = []
-    current_group: list[str] = []
-    current_tokens = 0
-
-    for sentence in sentences:
-        tokens = count_tokens(sentence)
-        if current_group and current_tokens + tokens > max_chunk_tokens:
-            chunks.append(" ".join(current_group))
-            current_group = [sentence]
-            current_tokens = tokens
-        else:
-            current_group.append(sentence)
-            current_tokens += tokens
-
-    if current_group:
-        chunks.append(" ".join(current_group))
-
-    return chunks
