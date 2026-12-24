@@ -1,4 +1,4 @@
-"""Tests for PDF/URL/RAW ingestion and two-phase text cleaning."""
+"""Tests for PDF/URL/RAW ingestion and Phase 1 / Phase 2 text cleaning."""
 
 import fitz
 import pytest
@@ -7,6 +7,7 @@ from autumn_api.modules.processing.ingestion import (
     clean_text,
     extract_from_pdf,
     extract_from_url,
+    validate_url,
 )
 
 
@@ -35,9 +36,36 @@ def test_extract_from_pdf_preserves_structure_and_numbers() -> None:
     assert "Alpha" in extracted
 
 
-def test_extract_from_pdf_raises_on_empty_or_invalid_bytes() -> None:
+def test_extract_from_pdf_raises_on_empty_invalid_or_oversized_bytes() -> None:
     with pytest.raises(ValueError, match="PDF"):
         extract_from_pdf(b"not a valid pdf")
+    with pytest.raises(ValueError, match="maximum size"):
+        extract_from_pdf(b"x" * (5 * 1024 * 1024 + 1))
+
+
+def test_validate_url_rejects_non_http_schemes() -> None:
+    assert validate_url("https://example.com/a") == "https://example.com/a"
+    with pytest.raises(ValueError, match="Invalid URL"):
+        validate_url("file:///etc/passwd")
+    with pytest.raises(ValueError, match="Invalid URL"):
+        validate_url("not-a-url")
+
+
+async def test_extract_from_url_retries_three_times_on_failure() -> None:
+    attempts = 0
+
+    async def flaky_fetch(_url: str) -> str:
+        nonlocal attempts
+        attempts += 1
+        if attempts < 3:
+            raise RuntimeError("Transient network error")
+        return (
+            "<html><body><article><h1>Title</h1><p>Recovered body text.</p></article></body></html>"
+        )
+
+    markdown = await extract_from_url("https://example.com/post", fetch_html=flaky_fetch)
+    assert attempts == 3
+    assert "Recovered body text." in markdown
 
 
 async def test_extract_from_url_converts_html_to_markdown() -> None:
@@ -93,19 +121,26 @@ def test_clean_text_phase1_drops_headers_footers_page_numbers_and_watermarks() -
     assert "All rights reserved" not in cleaned
 
 
-def test_clean_text_phase2_fixes_hyphenation_wrapped_lines_and_strips_scripts() -> None:
+def test_clean_text_phase2_strips_citations_links_boilerplate_and_scripts() -> None:
     messy = (
         "<script>alert('xss')</script>"
         "<style>body { color: red; }</style>"
-        "This is infor-\nmation that wraps\nacross lines.\n\n"
+        "Memory improves with [active recall](https://example.com/recall) [1] (p. 12).\n\n"
         "# Heading One\n"
-        "- First bullet\n"
-        "- Second   bullet\u00a0here"
+        "- First bullet: 18.5% growth ($100 = 100%)\n"
+        "- Second   bullet\u00a0here\u200b\n\n"
+        "## References\n"
+        "1. Some reference entry."
     )
     cleaned = clean_text(messy, source_type="raw")
     assert "alert" not in cleaned
     assert "color: red" not in cleaned
-    assert "information that wraps across lines." in cleaned
+    assert "[1]" not in cleaned
+    assert "(p. 12)" not in cleaned
+    assert "active recall" in cleaned
+    assert "https://example.com/recall" not in cleaned
+    assert "18.5% growth ($100 = 100%)" in cleaned
     assert "# Heading One" in cleaned
-    assert "- First bullet" in cleaned
     assert "- Second bullet here" in cleaned
+    assert "References" not in cleaned
+    assert "Some reference entry" not in cleaned
