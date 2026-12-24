@@ -4,46 +4,47 @@
 @import "@fontsource-variable/crimson-pro";
 @import "@fontsource-variable/commissioner";
 @import "@fontsource-variable/source-code-pro";
+@import "@fontsource-variable/inter";
 
 @custom-variant dark (&:is(.dark *));
 
 :root {
   /* Core shadcn/ui semantic tokens mapped to Autumn Light */
-  --background: #fffbf7;
-  --foreground: #211a14;
-  --card: #ffffff;
-  --card-foreground: #211a14;
-  --popover: #ffffff;
-  --popover-foreground: #211a14;
-  --primary: #7b2c07;
-  --primary-foreground: #ffffff;
-  --secondary: #506448;
-  --secondary-foreground: #ffffff;
-  --muted: #faebe0;
-  --muted-foreground: #56433c;
-  --accent: #ffdbce;
-  --accent-foreground: #5a1b00;
-  --destructive: #ba1a1a;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
   --destructive-foreground: #ffffff;
-  --border: #dcc1b8;
-  --input: #dcc1b8;
-  --ring: #7b2c07;
-  --radius: 0.375rem;
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --radius: 0.45rem;
 
   /* Charts & Sidebar (shadcn compatibility) */
-  --chart-1: #7b2c07;
-  --chart-2: #506448;
-  --chart-3: #8b5000;
-  --chart-4: #89726a;
-  --chart-5: #56433c;
-  --sidebar: #fff1e7;
-  --sidebar-foreground: #211a14;
-  --sidebar-primary: #7b2c07;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #ffdbce;
-  --sidebar-accent-foreground: #5a1b00;
-  --sidebar-border: #dcc1b8;
-  --sidebar-ring: #7b2c07;
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
 
   /* Autumn Design System extended tokens (Light) */
   --primary-container: #ffdbce;
@@ -77,40 +78,40 @@
 
 .dark {
   /* Core shadcn/ui semantic tokens mapped to Autumn Dark */
-  --background: #19120c;
-  --foreground: #efe0d5;
-  --card: #130d07;
-  --card-foreground: #efe0d5;
-  --popover: #211a14;
-  --popover-foreground: #efe0d5;
-  --primary: #ffb59a;
-  --primary-foreground: #5a1b00;
-  --secondary: #b7cdab;
-  --secondary-foreground: #23351d;
-  --muted: #261e17;
-  --muted-foreground: #dcc1b8;
-  --accent: #9a431e;
-  --accent-foreground: #ffffff;
-  --destructive: #ffb4ab;
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
   --destructive-foreground: #690005;
-  --border: #56433c;
-  --input: #56433c;
-  --ring: #ffb59a;
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
 
   /* Charts & Sidebar (shadcn compatibility) */
-  --chart-1: #ffb59a;
-  --chart-2: #b7cdab;
-  --chart-3: #ffb872;
-  --chart-4: #a48c83;
-  --chart-5: #dcc1b8;
-  --sidebar: #211a14;
-  --sidebar-foreground: #efe0d5;
-  --sidebar-primary: #ffb59a;
-  --sidebar-primary-foreground: #5a1b00;
-  --sidebar-accent: #9a431e;
-  --sidebar-accent-foreground: #ffffff;
-  --sidebar-border: #56433c;
-  --sidebar-ring: #ffb59a;
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
 
   /* Autumn Design System extended tokens (Dark) */
   --primary-container: #9a431e;
@@ -143,9 +144,9 @@
 }
 
 @theme inline {
-  --font-sans: "Commissioner Variable", sans-serif;
+  --font-sans: "Inter Variable", sans-serif;
   --font-serif: "Crimson Pro Variable", Georgia, serif;
-  --font-heading: "Crimson Pro Variable", Georgia, serif;
+  --font-heading: var(--font-sans);
   --font-mono: "Source Code Pro Variable", monospace;
 
   /* shadcn standard colors */
@@ -222,6 +223,9 @@
   /* Autumn motion easing */
   --ease-autumn: cubic-bezier(0.2, 0, 0, 1);
   --ease-pane-scroll: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
 }
 
 @utility text-display-lg {
@@ -286,7 +290,7 @@
     @apply border-border outline-ring/50;
   }
   body {
-    @apply bg-background text-foreground font-sans antialiased;
+    @apply font-sans antialiased bg-background text-foreground;
   }
   html {
     @apply font-sans;

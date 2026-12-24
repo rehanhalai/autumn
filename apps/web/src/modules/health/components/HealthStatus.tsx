@@ -32,11 +32,11 @@ export function HealthStatus() {
   const isHealthy = apiStatus === "ok"
 
   return (
-    <header className="flex flex-wrap items-center justify-between gap-4 border-b border-outline-variant pb-4">
+    <header className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-4">
       <div className="flex items-center gap-3">
         <AutumnWordmark />
         <h1 className="sr-only">Autumn</h1>
-        <p className="hidden text-sm text-on-surface-variant sm:block">
+        <p className="hidden text-sm text-muted-foreground sm:block">
           Local-first reading companion
         </p>
       </div>
@@ -47,12 +47,15 @@ export function HealthStatus() {
             "inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-mono-sm",
             isHealthy
               ? "border-secondary/30 bg-secondary-container text-on-secondary-container"
-              : "border-outline-variant bg-surface-container text-on-surface-variant"
+              : "border-border bg-card text-muted-foreground"
           )}
         >
           <span
             aria-hidden="true"
-            className={cn("size-1.5 rounded-full", isHealthy ? "bg-secondary" : "bg-outline")}
+            className={cn(
+              "size-1.5 rounded-full",
+              isHealthy ? "bg-secondary" : "bg-muted-foreground"
+            )}
           />
           API health: {apiStatus}
         </span>
