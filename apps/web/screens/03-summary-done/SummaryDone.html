@@ -112,11 +112,19 @@
           </nav>
         </div>
 
-        <div
-          class="hidden md:flex items-center justify-between pt-space-4 border-t border-outline-variant px-space-1"
-        >
-          <span class="font-label text-label-md text-on-surface-variant">Workspace</span>
-          <span class="font-mono text-mono-sm text-on-surface-variant">⌘K</span>
+        <div class="hidden md:flex flex-col">
+          <div
+            class="flex items-center justify-between pt-space-3 pb-space-3 border-t border-outline-variant px-space-1"
+          >
+            <span class="font-label text-label-md text-on-surface-variant">Total score</span>
+            <span class="font-mono text-mono-sm text-on-surface tabular-nums">7</span>
+          </div>
+          <div
+            class="flex items-center justify-between pt-space-3 border-t border-outline-variant px-space-1"
+          >
+            <span class="font-label text-label-md text-on-surface-variant">Workspace</span>
+            <span class="font-mono text-mono-sm text-on-surface-variant">⌘K</span>
+          </div>
         </div>
       </aside>
 
@@ -250,7 +258,7 @@
             </div>
           </div>
 
-          <!-- Bottom Status + Next Feature Action -->
+          <!-- Bottom Status + Next Feature Actions -->
           <footer class="flex flex-col gap-space-3 pt-space-4 border-t border-outline-variant">
             <div
               class="flex items-center justify-between font-mono text-mono-sm text-on-surface-variant"
@@ -258,13 +266,22 @@
               <span>Summarization done</span>
               <span class="tabular-nums">1.8s · 8 citations</span>
             </div>
-            <button
-              type="button"
-              class="w-full flex items-center justify-center gap-space-2 px-space-4 py-space-2 rounded bg-surface-container-high border border-outline text-on-surface font-label text-label-lg transition-colors duration-state-change hover:bg-surface-container-highest focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-            >
-              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">style</span>
-              <span>Auto generate flash notes for important points</span>
-            </button>
+            <div class="flex flex-col gap-space-2">
+              <a
+                href="../06-concept-map/ConceptMap.html"
+                class="w-full flex items-center justify-center gap-space-2 px-space-4 py-space-2 rounded bg-primary text-on-primary font-label text-label-lg transition-opacity duration-state-change hover:opacity-90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">hub</span>
+                <span>View concept map</span>
+              </a>
+              <button
+                type="button"
+                class="w-full flex items-center justify-center gap-space-2 px-space-4 py-space-2 rounded bg-surface-container-high border border-outline text-on-surface font-label text-label-lg transition-colors duration-state-change hover:bg-surface-container-highest focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+              >
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true">style</span>
+                <span>Auto generate flash notes for important points</span>
+              </button>
+            </div>
           </footer>
         </section>
       </main>

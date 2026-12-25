@@ -1,0 +1,665 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>6. Concept Map — Autumn</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config" src="../../tailwind.config.js"></script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"
+      rel="stylesheet"
+    />
+    <style>
+      .material-symbols-outlined {
+        display: inline-block;
+        width: 1em;
+        height: 1em;
+        line-height: 1 !important;
+        box-sizing: content-box;
+        overflow: hidden;
+        white-space: nowrap;
+        direction: ltr;
+        vertical-align: middle;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .map-node {
+        transition:
+          transform 180ms ease,
+          opacity 200ms ease,
+          background-color 180ms ease,
+          border-color 180ms ease,
+          color 180ms ease;
+      }
+      .map-edge {
+        transition:
+          stroke 200ms ease,
+          stroke-opacity 200ms ease,
+          stroke-width 200ms ease;
+      }
+    </style>
+  </head>
+  <body class="bg-background text-on-background font-body antialiased">
+    <div class="min-h-screen w-full flex flex-col md:flex-row bg-surface">
+      <!-- Left Sidebar (Shared Shell) -->
+      <aside
+        class="w-full md:w-[260px] shrink-0 bg-surface-container-low border-b md:border-b-0 md:border-r border-outline-variant md:min-h-screen flex flex-col justify-between p-space-4 gap-space-6"
+      >
+        <div class="flex flex-col gap-space-5">
+          <div class="flex items-center justify-between px-space-1">
+            <div class="flex items-center gap-space-2">
+              <span class="material-symbols-outlined text-[20px] text-primary" aria-hidden="true"
+                >auto_stories</span
+              >
+              <span class="font-headline text-headline-md text-on-surface">Autumn</span>
+            </div>
+            <span class="font-mono text-mono-sm text-on-surface-variant">v1</span>
+          </div>
+
+          <button
+            type="button"
+            class="w-full flex items-center justify-between px-space-3 py-space-2 rounded bg-primary text-on-primary font-label text-label-lg transition-opacity duration-state-change hover:opacity-90"
+          >
+            <span>Start new</span>
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+          </button>
+
+          <nav aria-label="History" class="flex flex-col gap-space-2">
+            <span class="px-space-2 font-label text-label-md text-on-surface-variant">History</span>
+            <ul class="flex flex-col gap-space-1">
+              <li>
+                <a
+                  href="#"
+                  aria-current="page"
+                  class="flex items-center gap-space-2 px-space-2 py-space-2 rounded bg-surface-container-high text-on-surface font-body text-body-sm"
+                >
+                  <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true"
+                    >description</span
+                  >
+                  <span class="truncate">Metacognition in Learning</span>
+                </a>
+              </li>
+              <li>
+                <a
+                  href="#"
+                  class="flex items-center gap-space-2 px-space-2 py-space-2 rounded text-on-surface-variant font-body text-body-sm hover:bg-surface-container hover:text-on-surface"
+                >
+                  <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true"
+                    >picture_as_pdf</span
+                  >
+                  <span class="truncate">Attention Is All You Need</span>
+                </a>
+              </li>
+              <li>
+                <a
+                  href="#"
+                  class="flex items-center gap-space-2 px-space-2 py-space-2 rounded text-on-surface-variant font-body text-body-sm hover:bg-surface-container hover:text-on-surface"
+                >
+                  <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true"
+                    >link</span
+                  >
+                  <span class="truncate">How to Read a Paper</span>
+                </a>
+              </li>
+              <li>
+                <a
+                  href="#"
+                  class="flex items-center gap-space-2 px-space-2 py-space-2 rounded text-on-surface-variant font-body text-body-sm hover:bg-surface-container hover:text-on-surface"
+                >
+                  <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true"
+                    >description</span
+                  >
+                  <span class="truncate">Spaced Repetition Systems</span>
+                </a>
+              </li>
+            </ul>
+          </nav>
+        </div>
+
+        <div class="hidden md:flex flex-col">
+          <div
+            class="flex items-center justify-between pt-space-3 pb-space-3 border-t border-outline-variant px-space-1"
+          >
+            <span class="font-label text-label-md text-on-surface-variant">Total score</span>
+            <span class="font-mono text-mono-sm text-on-surface tabular-nums">7</span>
+          </div>
+          <div
+            class="flex items-center justify-between pt-space-3 border-t border-outline-variant px-space-1"
+          >
+            <span class="font-label text-label-md text-on-surface-variant">Workspace</span>
+            <span class="font-mono text-mono-sm text-on-surface-variant">⌘K</span>
+          </div>
+        </div>
+      </aside>
+
+      <!-- Main 70 / 30 Concept Map Workspace -->
+      <main class="flex-1 min-h-screen grid grid-cols-1 lg:grid-cols-10 bg-surface">
+        <!-- Left/Center Main Canvas (~70% width) -->
+        <section
+          aria-label="Concept map canvas"
+          class="lg:col-span-7 flex flex-col justify-between p-space-6 gap-space-4"
+        >
+          <header
+            class="flex items-center justify-between pb-space-3 border-b border-outline-variant gap-space-4"
+          >
+            <div class="flex items-center gap-space-3 min-w-0">
+              <a
+                href="../03-summary-done/SummaryDone.html"
+                aria-label="Back to summary"
+                class="w-8 h-8 rounded bg-surface-container border border-outline-variant text-on-surface-variant flex items-center justify-center transition-colors duration-state-change hover:bg-surface-container-high hover:text-on-surface shrink-0"
+              >
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true"
+                  >arrow_back</span
+                >
+              </a>
+              <div class="flex items-center gap-space-2 min-w-0">
+                <span class="font-title text-title-sm text-on-surface">Concept Map</span>
+                <span class="font-mono text-mono-sm text-on-surface-variant truncate"
+                  >· Metacognition in Learning</span
+                >
+              </div>
+            </div>
+
+            <div class="flex items-center gap-space-2 shrink-0">
+              <div
+                role="group"
+                aria-label="Map view state"
+                class="inline-flex items-center p-space-1 rounded bg-surface-container border border-outline-variant gap-space-1"
+              >
+                <button
+                  id="view-map-btn"
+                  type="button"
+                  class="px-space-2 py-0.5 rounded-sm bg-surface-container-high text-on-surface font-label text-label-sm"
+                >
+                  Radial
+                </button>
+                <button
+                  id="view-empty-btn"
+                  type="button"
+                  class="px-space-2 py-0.5 rounded-sm text-on-surface-variant font-label text-label-sm hover:text-on-surface"
+                >
+                  Short doc
+                </button>
+              </div>
+            </div>
+          </header>
+
+          <!-- Radial Keyword Map -->
+          <div
+            id="map-stage"
+            class="relative flex-1 min-h-[560px] w-full flex items-center justify-center overflow-hidden"
+          >
+            <div id="radial-canvas" class="relative w-full max-w-[780px] h-[560px]">
+              <!-- SVG Edges ("appears together") -->
+              <svg
+                id="edges-svg"
+                class="absolute inset-0 w-full h-full pointer-events-none z-0"
+                viewBox="0 0 1000 700"
+                preserveAspectRatio="none"
+                aria-hidden="true"
+              ></svg>
+              <!-- Bubble Nodes injected by script -->
+              <div id="nodes-layer" class="absolute inset-0 z-10"></div>
+            </div>
+
+            <!-- Empty / Short Document State -->
+            <div
+              id="empty-map-state"
+              class="hidden flex-col items-center justify-center text-center gap-space-3 max-w-sm mx-auto px-space-4"
+            >
+              <div
+                class="w-10 h-10 rounded-md bg-surface-container border border-outline-variant flex items-center justify-center text-on-surface-variant"
+              >
+                <span class="material-symbols-outlined text-[20px]" aria-hidden="true">hub</span>
+              </div>
+              <h2 class="font-headline text-headline-md text-on-surface text-balance">
+                Too few concepts to map
+              </h2>
+              <p class="font-body text-body-sm text-on-surface-variant text-pretty">
+                This document does not contain enough distinct keywords to build a concept network.
+                Summarize a longer source to explore connections.
+              </p>
+            </div>
+          </div>
+
+          <!-- Calm Canvas Footer -->
+          <footer
+            class="flex items-center justify-between pt-space-3 border-t border-outline-variant text-on-surface-variant"
+          >
+            <div class="flex items-center gap-space-2">
+              <span class="w-4 h-px bg-outline inline-block" aria-hidden="true"></span>
+              <span class="font-label text-label-sm">Lines mean concepts appear together</span>
+            </div>
+            <span id="concept-count-label" class="font-mono text-mono-sm tabular-nums"
+              >10 concepts</span
+            >
+          </footer>
+        </section>
+
+        <!-- Right Detail Panel (~30% width) -->
+        <aside
+          aria-label="Concept details"
+          class="lg:col-span-3 bg-surface-container-low border-t lg:border-t-0 lg:border-l border-outline-variant flex flex-col justify-between p-space-6 gap-space-6"
+        >
+          <!-- Default Empty Selection State -->
+          <div
+            id="detail-empty"
+            class="hidden flex-1 flex-col items-center justify-center text-center gap-space-3 py-space-8"
+          >
+            <div
+              class="w-9 h-9 rounded-md bg-surface-container border border-outline-variant flex items-center justify-center text-on-surface-variant"
+            >
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true"
+                >touch_app</span
+              >
+            </div>
+            <p class="font-body text-body-sm text-on-surface-variant text-pretty max-w-[240px]">
+              Click any concept bubble on the map to inspect its connections and source sentences.
+            </p>
+          </div>
+
+          <!-- Active Concept Detail Content -->
+          <div id="detail-content" class="flex flex-col gap-space-6">
+            <div class="flex flex-col gap-space-2 pb-space-4 border-b border-outline-variant">
+              <div class="flex items-center justify-between gap-space-2">
+                <span id="detail-role" class="font-mono text-mono-sm text-on-surface-variant"
+                  >Main topic</span
+                >
+                <button
+                  id="clear-selection-btn"
+                  type="button"
+                  class="font-label text-label-sm text-on-surface-variant hover:text-on-surface"
+                >
+                  Clear
+                </button>
+              </div>
+              <h1
+                id="detail-title"
+                class="font-headline text-headline-lg text-on-surface text-balance"
+              >
+                Metacognition
+              </h1>
+            </div>
+
+            <div class="flex flex-col gap-space-3">
+              <h2 class="font-label text-label-md text-on-surface-variant">Connected concepts</h2>
+              <div id="detail-neighbors" class="flex flex-wrap gap-space-2"></div>
+            </div>
+
+            <div class="flex flex-col gap-space-3">
+              <h2 class="font-label text-label-md text-on-surface-variant">In this text</h2>
+              <div id="detail-sentences" class="flex flex-col gap-space-3"></div>
+            </div>
+          </div>
+
+          <!-- Bottom Wikipedia Action -->
+          <footer id="detail-footer" class="pt-space-4 border-t border-outline-variant">
+            <a
+              id="wikipedia-link"
+              href="https://en.wikipedia.org/wiki/Special:Search?search=Metacognition"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="w-full flex items-center justify-between px-space-4 py-space-2 rounded bg-surface-container border border-outline-variant text-on-surface font-label text-label-lg transition-colors duration-state-change hover:bg-surface-container-high hover:border-outline"
+            >
+              <span>Read more on Wikipedia</span>
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true"
+                >arrow_forward</span
+              >
+            </a>
+          </footer>
+        </aside>
+      </main>
+    </div>
+
+    <script>
+      ;(function () {
+        const concepts = [
+          {
+            id: "metacognition",
+            label: "Metacognition",
+            role: "Main topic",
+            isCenter: true,
+            x: 50,
+            y: 50,
+            sentences: [
+              "Metacognition is an awareness of one's thought processes and an understanding of the patterns behind them.",
+              "Metacognition can take many forms, such as reflecting on one's ways of thinking, and knowing when and how oneself and others use particular strategies for problem-solving.",
+            ],
+          },
+          {
+            id: "thought-processes",
+            label: "Thought processes",
+            role: "Connected concept",
+            x: 50,
+            y: 15,
+            sentences: [
+              "Metacognition is an awareness of one's thought processes and an understanding of the patterns behind them.",
+              'In simple terms it is "to think about one\'s own thinking".',
+            ],
+          },
+          {
+            id: "problem-solving",
+            label: "Problem-solving",
+            role: "Connected concept",
+            x: 78,
+            y: 23,
+            sentences: [
+              "Metacognition can take many forms, such as reflecting on one's ways of thinking, and knowing when and how oneself and others use particular strategies for problem-solving.",
+            ],
+          },
+          {
+            id: "cognitive-conceptions",
+            label: "Cognitive conceptions",
+            role: "Connected concept",
+            x: 84,
+            y: 50,
+            sentences: [
+              "There are generally two components of metacognition: (1) cognitive conceptions and (2) a cognitive regulation system.",
+              "Research has shown that both components of metacognition play key roles in metaconceptual knowledge and learning.",
+            ],
+          },
+          {
+            id: "cognitive-regulation",
+            label: "Cognitive regulation",
+            role: "Connected concept",
+            x: 77,
+            y: 77,
+            sentences: [
+              "There are generally two components of metacognition: (1) cognitive conceptions and (2) a cognitive regulation system.",
+              "Research has shown that both components of metacognition play key roles in metaconceptual knowledge and learning.",
+            ],
+          },
+          {
+            id: "metaconceptual-knowledge",
+            label: "Metaconceptual knowledge",
+            role: "Connected concept",
+            x: 52,
+            y: 86,
+            sentences: [
+              "Research has shown that both components of metacognition play key roles in metaconceptual knowledge and learning.",
+            ],
+          },
+          {
+            id: "metamemory",
+            label: "Metamemory",
+            role: "Connected concept",
+            x: 24,
+            y: 78,
+            sentences: [
+              "Metamemory, defined as knowing about memory and mnemonic strategies, is an important aspect of metacognition.",
+            ],
+          },
+          {
+            id: "mnemonic-strategies",
+            label: "Mnemonic strategies",
+            role: "Connected concept",
+            x: 15,
+            y: 54,
+            sentences: [
+              "Metamemory, defined as knowing about memory and mnemonic strategies, is an important aspect of metacognition.",
+            ],
+          },
+          {
+            id: "aristotle",
+            label: "Aristotle",
+            role: "Connected concept",
+            x: 22,
+            y: 20,
+            sentences: [
+              "Writings on metacognition date back at least as far as two works by the Greek philosopher Aristotle (384–322 BC): On the Soul and the Parva Naturalia.",
+            ],
+          },
+          {
+            id: "self-reflection",
+            label: "Self-reflection",
+            role: "Connected concept",
+            x: 31,
+            y: 38,
+            sentences: [
+              "Metacognition can take many forms, such as reflecting on one's ways of thinking, and knowing when and how oneself and others use particular strategies for problem-solving.",
+            ],
+          },
+        ]
+
+        // Undirected "appears together" edges
+        const edges = [
+          ["metacognition", "thought-processes"],
+          ["metacognition", "problem-solving"],
+          ["metacognition", "cognitive-conceptions"],
+          ["metacognition", "cognitive-regulation"],
+          ["metacognition", "metaconceptual-knowledge"],
+          ["metacognition", "metamemory"],
+          ["metacognition", "mnemonic-strategies"],
+          ["metacognition", "aristotle"],
+          ["metacognition", "self-reflection"],
+          ["thought-processes", "self-reflection"],
+          ["self-reflection", "problem-solving"],
+          ["cognitive-conceptions", "cognitive-regulation"],
+          ["cognitive-conceptions", "metaconceptual-knowledge"],
+          ["cognitive-regulation", "metaconceptual-knowledge"],
+          ["metamemory", "mnemonic-strategies"],
+        ]
+
+        const edgesSvg = document.getElementById("edges-svg")
+        const nodesLayer = document.getElementById("nodes-layer")
+        const radialCanvas = document.getElementById("radial-canvas")
+        const emptyMapState = document.getElementById("empty-map-state")
+        const detailEmpty = document.getElementById("detail-empty")
+        const detailContent = document.getElementById("detail-content")
+        const detailFooter = document.getElementById("detail-footer")
+        const detailRole = document.getElementById("detail-role")
+        const detailTitle = document.getElementById("detail-title")
+        const detailNeighbors = document.getElementById("detail-neighbors")
+        const detailSentences = document.getElementById("detail-sentences")
+        const wikipediaLink = document.getElementById("wikipedia-link")
+        const clearSelectionBtn = document.getElementById("clear-selection-btn")
+        const viewMapBtn = document.getElementById("view-map-btn")
+        const viewEmptyBtn = document.getElementById("view-empty-btn")
+        const conceptCountLabel = document.getElementById("concept-count-label")
+
+        let selectedId = "metacognition"
+
+        function getNeighbors(id) {
+          const result = new Set()
+          edges.forEach(([a, b]) => {
+            if (a === id) result.add(b)
+            if (b === id) result.add(a)
+          })
+          return Array.from(result)
+        }
+
+        function renderGraph() {
+          const neighbors = selectedId ? new Set(getNeighbors(selectedId)) : new Set()
+
+          // Render SVG edges
+          edgesSvg.innerHTML = ""
+          edges.forEach(([aId, bId]) => {
+            const a = concepts.find((c) => c.id === aId)
+            const b = concepts.find((c) => c.id === bId)
+            if (!a || !b) return
+
+            const isConnected = selectedId && (aId === selectedId || bId === selectedId)
+            const line = document.createElementNS("http://www.w3.org/2000/svg", "line")
+            line.setAttribute("x1", String(a.x * 10))
+            line.setAttribute("y1", String(a.y * 7))
+            line.setAttribute("x2", String(b.x * 10))
+            line.setAttribute("y2", String(b.y * 7))
+            line.setAttribute("class", "map-edge")
+
+            if (!selectedId) {
+              line.setAttribute("stroke", "#3F3F46")
+              line.setAttribute("stroke-width", "1.25")
+              line.setAttribute("stroke-opacity", "0.75")
+            } else if (isConnected) {
+              line.setAttribute("stroke", "#FAFAFA")
+              line.setAttribute("stroke-width", "1.75")
+              line.setAttribute("stroke-opacity", "0.8")
+            } else {
+              line.setAttribute("stroke", "#27272A")
+              line.setAttribute("stroke-width", "1")
+              line.setAttribute("stroke-opacity", "0.35")
+            }
+            edgesSvg.appendChild(line)
+          })
+
+          // Render Bubble Nodes
+          nodesLayer.innerHTML = ""
+          concepts.forEach((node) => {
+            const isSelected = node.id === selectedId
+            const isNeighbor = neighbors.has(node.id)
+            const isDimmed = selectedId && !isSelected && !isNeighbor
+
+            const btn = document.createElement("button")
+            btn.type = "button"
+            btn.style.left = node.x + "%"
+            btn.style.top = node.y + "%"
+            btn.style.transform = "translate(-50%, -50%)"
+
+            let classes =
+              "map-node absolute rounded-full border whitespace-nowrap focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary "
+            if (node.isCenter) {
+              classes += "px-space-5 py-space-3 font-title text-title-md "
+            } else {
+              classes += "px-space-4 py-space-2 font-label text-label-md "
+            }
+
+            if (isSelected) {
+              classes += "bg-primary text-on-primary border-primary "
+            } else if (isNeighbor) {
+              classes += "bg-surface-container-high text-on-surface border-outline "
+            } else if (node.isCenter) {
+              classes += "bg-surface-container-high text-on-surface border-outline "
+            } else {
+              classes +=
+                "bg-surface-container text-on-surface border-outline-variant hover:border-outline hover:bg-surface-container-high "
+            }
+
+            if (isDimmed) {
+              classes += "opacity-25 "
+            } else {
+              classes += "opacity-100 "
+            }
+
+            btn.className = classes
+            btn.textContent = node.label
+            btn.addEventListener("click", (e) => {
+              e.stopPropagation()
+              selectedId = node.id
+              renderGraph()
+              renderDetail()
+            })
+            nodesLayer.appendChild(btn)
+          })
+        }
+
+        function renderDetail() {
+          if (!selectedId) {
+            detailEmpty.classList.remove("hidden")
+            detailEmpty.classList.add("flex")
+            detailContent.classList.add("hidden")
+            detailFooter.classList.add("hidden")
+            return
+          }
+
+          const concept = concepts.find((c) => c.id === selectedId)
+          if (!concept) return
+
+          detailEmpty.classList.add("hidden")
+          detailEmpty.classList.remove("flex")
+          detailContent.classList.remove("hidden")
+          detailFooter.classList.remove("hidden")
+
+          detailRole.textContent = concept.role
+          detailTitle.textContent = concept.label
+
+          const neighborIds = getNeighbors(concept.id)
+          detailNeighbors.innerHTML = ""
+          neighborIds.forEach((nId) => {
+            const neighbor = concepts.find((c) => c.id === nId)
+            if (!neighbor) return
+            const chip = document.createElement("button")
+            chip.type = "button"
+            chip.className =
+              "px-space-3 py-space-1 rounded-full bg-surface-container border border-outline-variant text-on-surface font-label text-label-md transition-colors duration-state-change hover:bg-surface-container-high hover:border-outline"
+            chip.textContent = neighbor.label
+            chip.addEventListener("click", () => {
+              selectedId = neighbor.id
+              renderGraph()
+              renderDetail()
+            })
+            detailNeighbors.appendChild(chip)
+          })
+
+          detailSentences.innerHTML = ""
+          concept.sentences.slice(0, 2).forEach((sentence) => {
+            const card = document.createElement("p")
+            card.className =
+              "p-space-3 rounded bg-surface-container border border-outline-variant font-body text-body-sm text-on-surface-variant text-pretty"
+            card.textContent = sentence
+            detailSentences.appendChild(card)
+          })
+
+          wikipediaLink.href =
+            "https://en.wikipedia.org/wiki/Special:Search?search=" +
+            encodeURIComponent(concept.label)
+        }
+
+        clearSelectionBtn.addEventListener("click", () => {
+          selectedId = null
+          renderGraph()
+          renderDetail()
+        })
+
+        radialCanvas.addEventListener("click", () => {
+          if (selectedId) {
+            selectedId = null
+            renderGraph()
+            renderDetail()
+          }
+        })
+
+        viewMapBtn.addEventListener("click", () => {
+          radialCanvas.classList.remove("hidden")
+          emptyMapState.classList.add("hidden")
+          emptyMapState.classList.remove("flex")
+          viewMapBtn.className =
+            "px-space-2 py-0.5 rounded-sm bg-surface-container-high text-on-surface font-label text-label-sm"
+          viewEmptyBtn.className =
+            "px-space-2 py-0.5 rounded-sm text-on-surface-variant font-label text-label-sm hover:text-on-surface"
+          conceptCountLabel.textContent = "10 concepts"
+          if (!selectedId) {
+            selectedId = "metacognition"
+            renderGraph()
+            renderDetail()
+          }
+        })
+
+        viewEmptyBtn.addEventListener("click", () => {
+          radialCanvas.classList.add("hidden")
+          emptyMapState.classList.remove("hidden")
+          emptyMapState.classList.add("flex")
+          viewEmptyBtn.className =
+            "px-space-2 py-0.5 rounded-sm bg-surface-container-high text-on-surface font-label text-label-sm"
+          viewMapBtn.className =
+            "px-space-2 py-0.5 rounded-sm text-on-surface-variant font-label text-label-sm hover:text-on-surface"
+          conceptCountLabel.textContent = "2 concepts"
+          selectedId = null
+          renderDetail()
+        })
+
+        renderGraph()
+        renderDetail()
+      })()
+    </script>
+  </body>
+</html>
