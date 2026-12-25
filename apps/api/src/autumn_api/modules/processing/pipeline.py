@@ -1,14 +1,47 @@
 """Extractive-then-abstractive summarization pipeline."""
 
 from collections.abc import Callable
+from dataclasses import dataclass
 
+from autumn_api.core.sentence_extractor import ExtractedSentence, extract_sentences
 from autumn_api.modules.processing.providers import Summarizer
-from autumn_api.modules.processing.scoring import (
-    compute_tfidf_vectors,
-    score_sentences,
-    select_dpp_sentences,
-)
-from autumn_api.modules.processing.segmentation import prepare_extractive_sentences
+
+
+@dataclass(frozen=True)
+class SummarizationResult:
+    """Output of the summarization pipeline including extracted sentence metadata."""
+
+    summary: str
+    sentences: list[ExtractedSentence]
+
+
+def run_summarization_with_sentences(
+    cleaned_text: str,
+    summarizer: Summarizer,
+    *,
+    extractive_threshold: int = 500,
+    extractive_target_tokens: int = 500,
+    on_progress: Callable[[dict[str, int]], None] | None = None,
+) -> SummarizationResult:
+    """Route <=500 tokens directly to Qwen3, or extract via shared pipeline and summarize."""
+    total_tokens = summarizer.count_tokens(cleaned_text)
+    if total_tokens <= extractive_threshold:
+        summary = summarizer.summarize(cleaned_text, on_progress=on_progress).strip()
+        return SummarizationResult(summary=summary, sentences=[])
+
+    extracted = extract_sentences(
+        cleaned_text,
+        summarizer.count_tokens,
+        max_tokens=extractive_target_tokens,
+    )
+    if extracted:
+        selected_texts = [item.text for item in extracted if item.is_selected]
+        extractive_input = " ".join(selected_texts) or cleaned_text
+    else:
+        extractive_input = cleaned_text
+
+    summary = summarizer.summarize(extractive_input, on_progress=on_progress).strip()
+    return SummarizationResult(summary=summary, sentences=extracted)
 
 
 def run_summarization_pipeline(
@@ -19,24 +52,11 @@ def run_summarization_pipeline(
     extractive_target_tokens: int = 500,
     on_progress: Callable[[dict[str, int]], None] | None = None,
 ) -> str:
-    """Route <=500 tokens directly to Qwen3, or run Phase 3 + TF-IDF + Centroid/TextRank/DPP."""
-    total_tokens = summarizer.count_tokens(cleaned_text)
-    if total_tokens <= extractive_threshold:
-        return summarizer.summarize(cleaned_text, on_progress=on_progress).strip()
-
-    sentences = prepare_extractive_sentences(cleaned_text)
-    if sentences:
-        vectors = compute_tfidf_vectors(sentences)
-        scores = score_sentences(vectors)
-        selected_indices = select_dpp_sentences(
-            sentences,
-            vectors,
-            scores,
-            summarizer.count_tokens,
-            max_tokens=extractive_target_tokens,
-        )
-        extractive_input = " ".join(sentences[idx] for idx in selected_indices) or cleaned_text
-    else:
-        extractive_input = cleaned_text
-
-    return summarizer.summarize(extractive_input, on_progress=on_progress).strip()
+    """Return only the abstractive summary string."""
+    return run_summarization_with_sentences(
+        cleaned_text,
+        summarizer,
+        extractive_threshold=extractive_threshold,
+        extractive_target_tokens=extractive_target_tokens,
+        on_progress=on_progress,
+    ).summary

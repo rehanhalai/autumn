@@ -13,7 +13,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from autumn_api.core.database import create_engine, get_db, init_db
 from autumn_api.main import app
-from autumn_api.modules.processing.models import Document, Job, Summary
+from autumn_api.modules.processing.models import Document, Job, Sentence, Summary
 from autumn_api.modules.processing.router import get_summarizer
 
 processing_router = importlib.import_module("autumn_api.modules.processing.router")
@@ -258,3 +258,47 @@ async def test_summary_emits_error_event_and_marks_job_failed_on_midstream_failu
         assert job.status == "failed"
         assert job.error_msg is not None
         assert job.finished_at is not None
+
+
+async def test_summary_long_document_persists_extracted_sentences(
+    db_override: async_sessionmaker[AsyncSession],
+) -> None:
+    app.dependency_overrides[get_summarizer] = lambda: FakeSummarizer()
+    topics = [
+        "Neuroplasticity lets the human brain rewire neural pathways throughout adulthood",
+        "Spaced repetition strengthens long term memory by reviewing material before decay",
+        "Retrieval practice outperforms passive rereading on delayed comprehension tests",
+        "Working memory capacity limits how many novel ideas learners process simultaneously",
+        "Sleep consolidation stabilizes fragile daytime memories inside neocortical networks",
+        "Elaborative interrogation connects unfamiliar principles directly to prior knowledge",
+        "Interleaved practice improves discrimination between closely related problem types",
+        "Dual coding combines verbal explanations with clear diagrams for stronger recall",
+    ]
+    long_text = " ".join(
+        f"{topics[i % len(topics)]} during study session number {i + 100}." for i in range(60)
+    )
+
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            resp = await client.post(
+                "/api/summary",
+                json={"source_type": "raw", "text": long_text},
+            )
+            assert resp.status_code == 200
+            events = _parse_sse(resp.text)
+    finally:
+        app.dependency_overrides.clear()
+
+    summary_payload = dict(events)["summary results"]
+    doc_id = summary_payload["doc_id"]
+
+    async with db_override() as session:
+        rows = (
+            await session.scalars(
+                select(Sentence).where(Sentence.doc_id == doc_id).order_by(Sentence.sentence_index)
+            )
+        ).all()
+        assert len(rows) > 0
+        assert any(row.is_selected for row in rows)
+        assert all(0.0 <= row.score <= 1.0 for row in rows)

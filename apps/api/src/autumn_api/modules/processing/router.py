@@ -21,8 +21,11 @@ from autumn_api.modules.processing.ingestion import (
     extract_from_pdf,
     extract_from_url,
 )
-from autumn_api.modules.processing.models import Document, Job, Summary
-from autumn_api.modules.processing.pipeline import run_summarization_pipeline
+from autumn_api.modules.processing.models import Document, Job, Sentence, Summary
+from autumn_api.modules.processing.pipeline import (
+    SummarizationResult,
+    run_summarization_with_sentences,
+)
 from autumn_api.modules.processing.providers import (
     LocalAIUnavailableError,
     Summarizer,
@@ -206,9 +209,9 @@ async def summarize_document(
                 def _on_progress(info: dict[str, int]) -> None:
                     loop.call_soon_threadsafe(progress_queue.put_nowait, info)
 
-                def _run_summarize() -> str:
+                def _run_summarize() -> SummarizationResult:
                     try:
-                        return run_summarization_pipeline(
+                        return run_summarization_with_sentences(
                             cleaned,
                             summarizer,
                             extractive_threshold=settings.extractive_threshold_tokens,
@@ -225,7 +228,19 @@ async def summarize_document(
                         break
                     yield _format_sse("Summarizing progression", progress)
 
-                final_summary = await sum_task
+                result = await sum_task
+                final_summary = result.summary
+
+                for item in result.sentences:
+                    db.add(
+                        Sentence(
+                            doc_id=doc_id,
+                            sentence_index=item.sentence_index,
+                            text=item.text,
+                            score=item.score,
+                            is_selected=item.is_selected,
+                        )
+                    )
 
                 summary_row = Summary(doc_id=doc_id, content=final_summary)
                 db.add(summary_row)
