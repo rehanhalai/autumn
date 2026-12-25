@@ -18,6 +18,9 @@ export interface CheckAnswerResult {
   correct: boolean
   expected_answer: string
   match_score: number
+  already_scored: boolean
+  score: number
+  total_answered: number
 }
 
 export interface SkipCardResult {
@@ -31,4 +34,7 @@ export interface QuizAnswerEvent {
   correct: boolean
   matchScore: number
   responseTimeMs: number
+  alreadyScored: boolean
+  score: number
+  totalAnswered: number
 }

@@ -196,6 +196,9 @@ export function useQuizSession({ docId, shuffle = true, onQuizAnswer }: UseQuizS
         correct: result.correct,
         matchScore: result.match_score,
         responseTimeMs,
+        alreadyScored: result.already_scored,
+        score: result.score,
+        totalAnswered: result.total_answered,
       })
 
       if (result.correct) {

@@ -1,6 +1,7 @@
 import { BookOpen, FileText, Link2, Plus, Trash2 } from "lucide-react"
 import type { ReactNode } from "react"
 
+import { TotalScoreBadge } from "@/modules/score"
 import type { DocumentSummary } from "@/modules/summary/types"
 import { ThemeToggle } from "@/shared/components/theme-toggle"
 import { Button } from "@/shared/ui/button"
@@ -27,6 +28,7 @@ interface AppShellProps {
   items: DocumentSummary[]
   activeDocId: number | null
   isLoading: boolean
+  totalScore?: number | null
   onStartNew: () => void
   onSelectDocument: (id: number) => void
   onDeleteDocument: (id: number) => void
@@ -55,6 +57,7 @@ export function AppShell({
   items,
   activeDocId,
   isLoading,
+  totalScore = null,
   onStartNew,
   onSelectDocument,
   onDeleteDocument,
@@ -130,8 +133,9 @@ export function AppShell({
           </SidebarGroup>
         </SidebarContent>
 
-        <SidebarFooter className="border-t border-sidebar-border px-4 py-3">
-          <div className="flex items-center justify-between">
+        <SidebarFooter className="gap-0 p-0">
+          <TotalScoreBadge score={totalScore} />
+          <div className="flex items-center justify-between border-t border-sidebar-border px-4 py-3">
             <span className="text-xs font-medium text-muted-foreground">Workspace</span>
             <ThemeToggle />
           </div>

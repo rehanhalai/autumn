@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { BookOpenText } from "lucide-react"
-import { Suspense, lazy, useEffect } from "react"
+import { Suspense, lazy, useEffect, useState } from "react"
 import { BrowserRouter, Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom"
 
+import type { QuizAnswerEvent } from "@/modules/quiz/types"
+import { fetchScore } from "@/modules/score"
 import { SourceInput, useHistory, useSummaryPipeline } from "@/modules/summary"
 import type { SummarySubmitPayload } from "@/modules/summary/types"
 import { AppShell } from "@/shared/components/app-shell"
@@ -78,7 +80,11 @@ function DocumentSummaryRoute({ pipeline, onStartNew }: DocumentSummaryRouteProp
   )
 }
 
-function QuizRoute() {
+interface QuizRouteProps {
+  onQuizAnswer: (event: QuizAnswerEvent) => void
+}
+
+function QuizRoute({ onQuizAnswer }: QuizRouteProps) {
   const { docId: rawDocId } = useParams()
   const navigate = useNavigate()
   const parsedDocId = Number(rawDocId)
@@ -101,6 +107,7 @@ function QuizRoute() {
         onBackToSummary={() => {
           void navigate(`/documents/${parsedDocId}`)
         }}
+        onQuizAnswer={onQuizAnswer}
       />
     </Suspense>
   )
@@ -109,11 +116,28 @@ function QuizRoute() {
 function AutumnWorkspace() {
   const navigate = useNavigate()
   const history = useHistory()
+  const [totalScore, setTotalScore] = useState<number | null>(null)
   const pipeline = useSummaryPipeline({
     onIndexed: () => {
       void history.refresh()
     },
   })
+
+  useEffect(() => {
+    let cancelled = false
+    fetchScore()
+      .then((totals) => {
+        if (!cancelled) {
+          setTotalScore(totals.score)
+        }
+      })
+      .catch(() => {
+        // Fail quietly so sidebar score errors never block reading or quizzing.
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   useEffect(() => {
     if (pipeline.status === "done" && pipeline.activeDocId !== null) {
@@ -139,6 +163,7 @@ function AutumnWorkspace() {
       items={history.items}
       activeDocId={pipeline.activeDocId}
       isLoading={history.isLoading}
+      totalScore={totalScore}
       onStartNew={handleStartNew}
       onSelectDocument={(id) => {
         void pipeline.selectDocument(id)
@@ -218,7 +243,16 @@ function AutumnWorkspace() {
           element={<DocumentSummaryRoute pipeline={pipeline} onStartNew={handleStartNew} />}
         />
 
-        <Route path="/documents/:docId/quiz" element={<QuizRoute />} />
+        <Route
+          path="/documents/:docId/quiz"
+          element={
+            <QuizRoute
+              onQuizAnswer={(event) => {
+                setTotalScore(event.score)
+              }}
+            />
+          }
+        />
 
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

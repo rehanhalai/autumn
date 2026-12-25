@@ -63,6 +63,9 @@ describe("QuizWorkspace", () => {
           correct,
           expected_answer: "Neuroplasticity",
           match_score: correct ? 1.0 : 0.1,
+          already_scored: correct,
+          score: 0,
+          total_answered: 1,
         })
       }
       if (url.endsWith("/api/cards/2/skip")) {
