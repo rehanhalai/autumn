@@ -1,8 +1,10 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { BookOpenText } from "lucide-react"
-import { Suspense, lazy } from "react"
+import { Suspense, lazy, useEffect } from "react"
+import { BrowserRouter, Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom"
 
 import { SourceInput, useHistory, useSummaryPipeline } from "@/modules/summary"
+import type { SummarySubmitPayload } from "@/modules/summary/types"
 import { AppShell } from "@/shared/components/app-shell"
 import { ThemeProvider } from "@/shared/components/theme-provider"
 import { Skeleton } from "@/shared/ui/skeleton"
@@ -14,9 +16,98 @@ const LazySplitWorkspace = lazy(() =>
   }))
 )
 
+const LazyQuizWorkspace = lazy(() =>
+  import("@/modules/quiz/components/QuizWorkspace").then((mod) => ({
+    default: mod.QuizWorkspace,
+  }))
+)
+
 const queryClient = new QueryClient()
 
+interface DocumentSummaryRouteProps {
+  pipeline: ReturnType<typeof useSummaryPipeline>
+  onStartNew: () => void
+}
+
+function DocumentSummaryRoute({ pipeline, onStartNew }: DocumentSummaryRouteProps) {
+  const { docId: rawDocId } = useParams()
+  const navigate = useNavigate()
+  const parsedDocId = Number(rawDocId)
+  const isValidId = Number.isInteger(parsedDocId) && parsedDocId > 0
+  const { activeDocId, selectDocument, status } = pipeline
+
+  useEffect(() => {
+    if (!isValidId) {
+      return
+    }
+    if (activeDocId !== parsedDocId && status !== "processing") {
+      void selectDocument(parsedDocId)
+    }
+  }, [activeDocId, isValidId, parsedDocId, selectDocument, status])
+
+  if (!isValidId) {
+    return <Navigate to="/" replace />
+  }
+
+  return (
+    <Suspense
+      fallback={
+        <div className="grid flex-1 grid-cols-1 gap-4 p-6 lg:grid-cols-2">
+          <Skeleton className="size-full min-h-72 rounded-xl" />
+          <Skeleton className="size-full min-h-72 rounded-xl" />
+        </div>
+      }
+    >
+      <LazySplitWorkspace
+        status={pipeline.status === "idle" ? "processing" : pipeline.status}
+        sourceType={pipeline.sourceType}
+        resourceText={pipeline.resourceText}
+        summaryText={pipeline.summaryText}
+        progressEvents={pipeline.progressEvents}
+        durationSeconds={pipeline.durationSeconds}
+        tokenCount={pipeline.tokenCount}
+        errorMessage={pipeline.errorMessage}
+        activeDocId={pipeline.activeDocId ?? parsedDocId}
+        onReset={onStartNew}
+        onGenerateFlashNotes={(targetDocId) => {
+          const id = targetDocId ?? parsedDocId
+          void navigate(`/documents/${id}/quiz`)
+        }}
+      />
+    </Suspense>
+  )
+}
+
+function QuizRoute() {
+  const { docId: rawDocId } = useParams()
+  const navigate = useNavigate()
+  const parsedDocId = Number(rawDocId)
+
+  if (!Number.isInteger(parsedDocId) || parsedDocId <= 0) {
+    return <Navigate to="/" replace />
+  }
+
+  return (
+    <Suspense
+      fallback={
+        <div className="grid flex-1 grid-cols-1 gap-4 p-6 lg:grid-cols-12">
+          <Skeleton className="size-full min-h-72 rounded-xl lg:col-span-7" />
+          <Skeleton className="size-full min-h-72 rounded-xl lg:col-span-5" />
+        </div>
+      }
+    >
+      <LazyQuizWorkspace
+        docId={parsedDocId}
+        onBackToSummary={() => {
+          void navigate(`/documents/${parsedDocId}`)
+        }}
+      />
+    </Suspense>
+  )
+}
+
 function AutumnWorkspace() {
+  const navigate = useNavigate()
   const history = useHistory()
   const pipeline = useSummaryPipeline({
     onIndexed: () => {
@@ -24,66 +115,113 @@ function AutumnWorkspace() {
     },
   })
 
-  const isIdle = pipeline.status === "idle"
+  useEffect(() => {
+    if (pipeline.status === "done" && pipeline.activeDocId !== null) {
+      const target = `/documents/${pipeline.activeDocId}`
+      if (window.location.pathname === "/summarize") {
+        void navigate(target, { replace: true })
+      }
+    }
+  }, [navigate, pipeline.activeDocId, pipeline.status])
+
+  const handleStartNew = () => {
+    pipeline.startNew()
+    void navigate("/")
+  }
+
+  const handleSubmit = (payload: SummarySubmitPayload) => {
+    void navigate("/summarize")
+    void pipeline.submit(payload)
+  }
 
   return (
     <AppShell
       items={history.items}
       activeDocId={pipeline.activeDocId}
       isLoading={history.isLoading}
-      onStartNew={pipeline.startNew}
+      onStartNew={handleStartNew}
       onSelectDocument={(id) => {
         void pipeline.selectDocument(id)
+        void navigate(`/documents/${id}`)
       }}
       onDeleteDocument={(id) => {
         void history.remove(id).then(() => {
           if (pipeline.activeDocId === id) {
-            pipeline.startNew()
+            handleStartNew()
           }
         })
       }}
     >
-      {isIdle ? (
-        <div className="flex flex-1 flex-col justify-between p-6 md:p-8">
-          <div className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center gap-3 text-center">
-            <div className="flex size-10 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground">
-              <BookOpenText className="size-5" aria-hidden="true" />
-            </div>
-            <h1 className="text-headline-lg text-balance text-foreground">
-              What would you like to summarize?
-            </h1>
-            <p className="text-sm text-pretty text-muted-foreground">
-              Upload a PDF, paste a URL, or enter raw text below to generate a structured summary.
-            </p>
-          </div>
+      <Routes>
+        <Route
+          path="/"
+          element={
+            <div className="flex flex-1 flex-col justify-between p-6 md:p-8">
+              <div className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center gap-3 text-center">
+                <div className="flex size-10 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground">
+                  <BookOpenText className="size-5" aria-hidden="true" />
+                </div>
+                <h1 className="text-headline-lg text-balance text-foreground">
+                  What would you like to summarize?
+                </h1>
+                <p className="text-sm text-pretty text-muted-foreground">
+                  Upload a PDF, paste a URL, or enter raw text below to generate a structured
+                  summary.
+                </p>
+              </div>
 
-          <section aria-label="Document input" className="mx-auto w-full max-w-2xl">
-            <SourceInput onSubmit={pipeline.submit} isProcessing={false} />
-          </section>
-        </div>
-      ) : (
-        <Suspense
-          fallback={
-            <div className="grid flex-1 grid-cols-1 gap-4 p-6 lg:grid-cols-2">
-              <Skeleton className="size-full min-h-72 rounded-xl" />
-              <Skeleton className="size-full min-h-72 rounded-xl" />
+              <section aria-label="Document input" className="mx-auto w-full max-w-2xl">
+                <SourceInput onSubmit={handleSubmit} isProcessing={false} />
+              </section>
             </div>
           }
-        >
-          <LazySplitWorkspace
-            status={pipeline.status}
-            sourceType={pipeline.sourceType}
-            resourceText={pipeline.resourceText}
-            summaryText={pipeline.summaryText}
-            progressEvents={pipeline.progressEvents}
-            durationSeconds={pipeline.durationSeconds}
-            tokenCount={pipeline.tokenCount}
-            errorMessage={pipeline.errorMessage}
-            activeDocId={pipeline.activeDocId}
-            onReset={pipeline.startNew}
-          />
-        </Suspense>
-      )}
+        />
+
+        <Route
+          path="/summarize"
+          element={
+            pipeline.status === "idle" ? (
+              <Navigate to="/" replace />
+            ) : (
+              <Suspense
+                fallback={
+                  <div className="grid flex-1 grid-cols-1 gap-4 p-6 lg:grid-cols-2">
+                    <Skeleton className="size-full min-h-72 rounded-xl" />
+                    <Skeleton className="size-full min-h-72 rounded-xl" />
+                  </div>
+                }
+              >
+                <LazySplitWorkspace
+                  status={pipeline.status}
+                  sourceType={pipeline.sourceType}
+                  resourceText={pipeline.resourceText}
+                  summaryText={pipeline.summaryText}
+                  progressEvents={pipeline.progressEvents}
+                  durationSeconds={pipeline.durationSeconds}
+                  tokenCount={pipeline.tokenCount}
+                  errorMessage={pipeline.errorMessage}
+                  activeDocId={pipeline.activeDocId}
+                  onReset={handleStartNew}
+                  onGenerateFlashNotes={(docId) => {
+                    if (docId !== null) {
+                      void navigate(`/documents/${docId}/quiz`)
+                    }
+                  }}
+                />
+              </Suspense>
+            )
+          }
+        />
+
+        <Route
+          path="/documents/:docId"
+          element={<DocumentSummaryRoute pipeline={pipeline} onStartNew={handleStartNew} />}
+        />
+
+        <Route path="/documents/:docId/quiz" element={<QuizRoute />} />
+
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
     </AppShell>
   )
 }
@@ -93,7 +231,9 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <TooltipProvider>
-          <AutumnWorkspace />
+          <BrowserRouter>
+            <AutumnWorkspace />
+          </BrowserRouter>
         </TooltipProvider>
       </ThemeProvider>
     </QueryClientProvider>
