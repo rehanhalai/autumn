@@ -24,6 +24,12 @@ const LazyQuizWorkspace = lazy(() =>
   }))
 )
 
+const LazyConceptMapWorkspace = lazy(() =>
+  import("@/modules/concept-map/components/ConceptMapWorkspace").then((mod) => ({
+    default: mod.ConceptMapWorkspace,
+  }))
+)
+
 const queryClient = new QueryClient()
 
 interface DocumentSummaryRouteProps {
@@ -71,6 +77,10 @@ function DocumentSummaryRoute({ pipeline, onStartNew }: DocumentSummaryRouteProp
         errorMessage={pipeline.errorMessage}
         activeDocId={pipeline.activeDocId ?? parsedDocId}
         onReset={onStartNew}
+        onViewConceptMap={(targetDocId) => {
+          const id = targetDocId ?? parsedDocId
+          void navigate(`/documents/${id}/concept-map`)
+        }}
         onGenerateFlashNotes={(targetDocId) => {
           const id = targetDocId ?? parsedDocId
           void navigate(`/documents/${id}/quiz`)
@@ -82,6 +92,34 @@ function DocumentSummaryRoute({ pipeline, onStartNew }: DocumentSummaryRouteProp
 
 interface QuizRouteProps {
   onQuizAnswer: (event: QuizAnswerEvent) => void
+}
+
+function ConceptMapRoute() {
+  const { docId: rawDocId } = useParams()
+  const navigate = useNavigate()
+  const parsedDocId = Number(rawDocId)
+
+  if (!Number.isInteger(parsedDocId) || parsedDocId <= 0) {
+    return <Navigate to="/" replace />
+  }
+
+  return (
+    <Suspense
+      fallback={
+        <div className="grid flex-1 grid-cols-1 gap-4 p-6 lg:grid-cols-12">
+          <Skeleton className="size-full min-h-72 rounded-xl lg:col-span-8" />
+          <Skeleton className="size-full min-h-72 rounded-xl lg:col-span-4" />
+        </div>
+      }
+    >
+      <LazyConceptMapWorkspace
+        docId={parsedDocId}
+        onBackToSummary={() => {
+          void navigate(`/documents/${parsedDocId}`)
+        }}
+      />
+    </Suspense>
+  )
 }
 
 function QuizRoute({ onQuizAnswer }: QuizRouteProps) {
@@ -227,6 +265,11 @@ function AutumnWorkspace() {
                   errorMessage={pipeline.errorMessage}
                   activeDocId={pipeline.activeDocId}
                   onReset={handleStartNew}
+                  onViewConceptMap={(docId) => {
+                    if (docId !== null) {
+                      void navigate(`/documents/${docId}/concept-map`)
+                    }
+                  }}
                   onGenerateFlashNotes={(docId) => {
                     if (docId !== null) {
                       void navigate(`/documents/${docId}/quiz`)
@@ -242,6 +285,8 @@ function AutumnWorkspace() {
           path="/documents/:docId"
           element={<DocumentSummaryRoute pipeline={pipeline} onStartNew={handleStartNew} />}
         />
+
+        <Route path="/documents/:docId/concept-map" element={<ConceptMapRoute />} />
 
         <Route
           path="/documents/:docId/quiz"

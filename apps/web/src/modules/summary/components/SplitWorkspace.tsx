@@ -18,6 +18,7 @@ interface SplitWorkspaceProps {
   errorMessage: string | null
   activeDocId: number | null
   onReset: () => void
+  onViewConceptMap?: (docId: number | null) => void
   onGenerateFlashNotes?: (docId: number | null) => void
 }
 
@@ -46,6 +47,7 @@ export function SplitWorkspace({
   errorMessage,
   activeDocId,
   onReset,
+  onViewConceptMap,
   onGenerateFlashNotes,
 }: SplitWorkspaceProps) {
   const wordCount = countWords(resourceText)
@@ -110,6 +112,7 @@ export function SplitWorkspace({
         errorMessage={errorMessage}
         activeDocId={activeDocId}
         onReset={onReset}
+        onViewConceptMap={onViewConceptMap}
         onGenerateFlashNotes={onGenerateFlashNotes}
       />
     </div>

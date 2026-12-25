@@ -1,4 +1,4 @@
-import { AlertCircle, Check, Layers, RotateCcw } from "lucide-react"
+import { AlertCircle, Check, Layers, Network, RotateCcw } from "lucide-react"
 import type { ReactNode } from "react"
 
 import type { PipelineStatus, ProgressEventItem } from "@/modules/summary/types"
@@ -19,6 +19,7 @@ interface SummaryPaneProps {
   errorMessage: string | null
   activeDocId: number | null
   onReset: () => void
+  onViewConceptMap?: (docId: number | null) => void
   onGenerateFlashNotes?: (docId: number | null) => void
 }
 
@@ -119,6 +120,7 @@ export function SummaryPane({
   errorMessage,
   activeDocId,
   onReset,
+  onViewConceptMap,
   onGenerateFlashNotes,
 }: SummaryPaneProps) {
   const latestPercent = progressEvents[progressEvents.length - 1]?.percent ?? 15
@@ -255,25 +257,37 @@ export function SummaryPane({
             ) : null}
           </div>
 
-          <Tooltip>
-            <TooltipTrigger
-              render={
-                <span className="w-full">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={!onGenerateFlashNotes}
-                    onClick={() => onGenerateFlashNotes?.(activeDocId)}
-                    className="w-full gap-2 border-border bg-secondary text-foreground hover:bg-accent"
-                  >
-                    <Layers className="size-4" aria-hidden="true" />
-                    <span>Auto generate flash notes for important points</span>
-                  </Button>
-                </span>
-              }
-            />
-            {!onGenerateFlashNotes ? <TooltipContent>Coming in Feature 2</TooltipContent> : null}
-          </Tooltip>
+          <div className="flex flex-col gap-2">
+            <Button
+              type="button"
+              disabled={!onViewConceptMap}
+              onClick={() => onViewConceptMap?.(activeDocId)}
+              className="w-full gap-2 bg-primary text-primary-foreground hover:bg-primary/90"
+            >
+              <Network className="size-4" aria-hidden="true" />
+              <span>View concept map</span>
+            </Button>
+
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <span className="w-full">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      disabled={!onGenerateFlashNotes}
+                      onClick={() => onGenerateFlashNotes?.(activeDocId)}
+                      className="w-full gap-2 border-border bg-secondary text-foreground hover:bg-accent"
+                    >
+                      <Layers className="size-4" aria-hidden="true" />
+                      <span>Auto generate flash notes for important points</span>
+                    </Button>
+                  </span>
+                }
+              />
+              {!onGenerateFlashNotes ? <TooltipContent>Coming in Feature 2</TooltipContent> : null}
+            </Tooltip>
+          </div>
         </footer>
       ) : null}
     </section>
