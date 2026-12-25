@@ -1,0 +1,599 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>4. Quiz (Focus Blur &amp; Companion) — Autumn</title>
+    <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+    <script id="tailwind-config" src="../../tailwind.config.js"></script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block"
+      rel="stylesheet"
+    />
+    <style>
+      .material-symbols-outlined {
+        display: inline-block;
+        width: 1em;
+        height: 1em;
+        line-height: 1 !important;
+        box-sizing: content-box;
+        overflow: hidden;
+        white-space: nowrap;
+        direction: ltr;
+        vertical-align: middle;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      .depth-blur-far {
+        filter: blur(4.5px);
+        opacity: 0.35;
+        user-select: none;
+        transition:
+          filter 280ms ease,
+          opacity 280ms ease,
+          transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .depth-blur-near {
+        filter: blur(2px);
+        opacity: 0.6;
+        user-select: none;
+        transition:
+          filter 280ms ease,
+          opacity 280ms ease,
+          transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .sentence-active {
+        transition:
+          filter 280ms ease,
+          opacity 280ms ease,
+          transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .stack-shifting-out {
+        opacity: 0.45;
+        transform: translateY(-14px);
+        transition:
+          transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+          opacity 220ms ease;
+      }
+      .stack-shifting-in {
+        opacity: 1;
+        transform: translateY(0);
+        transition:
+          transform 280ms cubic-bezier(0.22, 1, 0.36, 1),
+          opacity 280ms ease;
+      }
+    </style>
+  </head>
+  <body class="bg-background text-on-background font-body antialiased">
+    <div class="min-h-screen w-full flex flex-col md:flex-row bg-surface">
+      <!-- Left Sidebar (Shared Shell) -->
+      <aside
+        class="w-full md:w-[260px] shrink-0 bg-surface-container-low border-b md:border-b-0 md:border-r border-outline-variant md:min-h-screen flex flex-col justify-between p-space-4 gap-space-6"
+      >
+        <div class="flex flex-col gap-space-5">
+          <div class="flex items-center justify-between px-space-1">
+            <div class="flex items-center gap-space-2">
+              <span class="material-symbols-outlined text-[20px] text-primary" aria-hidden="true"
+                >auto_stories</span
+              >
+              <span class="font-headline text-headline-md text-on-surface">Autumn</span>
+            </div>
+            <span class="font-mono text-mono-sm text-on-surface-variant">v1</span>
+          </div>
+
+          <button
+            type="button"
+            class="w-full flex items-center justify-between px-space-3 py-space-2 rounded bg-primary text-on-primary font-label text-label-lg transition-opacity duration-state-change hover:opacity-90"
+          >
+            <span>Start new</span>
+            <span class="material-symbols-outlined text-[18px]" aria-hidden="true">add</span>
+          </button>
+
+          <nav aria-label="History" class="flex flex-col gap-space-2">
+            <span class="px-space-2 font-label text-label-md text-on-surface-variant">History</span>
+            <ul class="flex flex-col gap-space-1">
+              <li>
+                <a
+                  href="#"
+                  aria-current="page"
+                  class="flex items-center gap-space-2 px-space-2 py-space-2 rounded bg-surface-container-high text-on-surface font-body text-body-sm font-medium"
+                >
+                  <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true"
+                    >description</span
+                  >
+                  <span class="truncate">Metacognition in Learning</span>
+                </a>
+              </li>
+              <li>
+                <a
+                  href="#"
+                  class="flex items-center gap-space-2 px-space-2 py-space-2 rounded text-on-surface-variant font-body text-body-sm hover:bg-surface-container hover:text-on-surface"
+                >
+                  <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true"
+                    >picture_as_pdf</span
+                  >
+                  <span class="truncate">Attention Is All You Need</span>
+                </a>
+              </li>
+              <li>
+                <a
+                  href="#"
+                  class="flex items-center gap-space-2 px-space-2 py-space-2 rounded text-on-surface-variant font-body text-body-sm hover:bg-surface-container hover:text-on-surface"
+                >
+                  <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true"
+                    >link</span
+                  >
+                  <span class="truncate">How to Read a Paper</span>
+                </a>
+              </li>
+              <li>
+                <a
+                  href="#"
+                  class="flex items-center gap-space-2 px-space-2 py-space-2 rounded text-on-surface-variant font-body text-body-sm hover:bg-surface-container hover:text-on-surface"
+                >
+                  <span class="material-symbols-outlined text-[16px] shrink-0" aria-hidden="true"
+                    >description</span
+                  >
+                  <span class="truncate">Spaced Repetition Systems</span>
+                </a>
+              </li>
+            </ul>
+          </nav>
+        </div>
+
+        <div
+          class="hidden md:flex items-center justify-between pt-space-4 border-t border-outline-variant px-space-1"
+        >
+          <span class="font-label text-label-md text-on-surface-variant">Workspace</span>
+          <span class="font-mono text-mono-sm text-on-surface-variant">⌘K</span>
+        </div>
+      </aside>
+
+      <!-- Main Split Quiz Workspace -->
+      <main class="flex-1 min-h-screen grid grid-cols-1 lg:grid-cols-12 bg-surface">
+        <!-- Left Panel: Focused Cloze Sentence Reader with Graduated Blur -->
+        <section
+          aria-label="Quiz passage"
+          class="lg:col-span-7 border-b lg:border-b-0 lg:border-r border-outline-variant flex flex-col justify-between p-space-6 gap-space-6"
+        >
+          <!-- Top Quiz Header Bar -->
+          <header
+            class="flex items-center justify-between px-space-3 py-space-2 bg-surface-container border border-outline-variant rounded-md"
+          >
+            <button
+              type="button"
+              aria-label="Back to summary"
+              class="w-8 h-8 rounded flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors duration-state-change"
+            >
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true"
+                >arrow_back</span
+              >
+            </button>
+
+            <div class="flex items-center gap-space-2">
+              <span class="font-title text-title-sm text-on-surface">Quiz</span>
+              <span
+                class="font-mono text-mono-sm text-on-surface-variant tabular-nums"
+                id="quiz-counter"
+                >· 2 / 5</span
+              >
+            </div>
+
+            <button
+              type="button"
+              aria-label="Exit quiz"
+              class="w-8 h-8 rounded flex items-center justify-center text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors duration-state-change"
+            >
+              <span class="material-symbols-outlined text-[18px]" aria-hidden="true">close</span>
+            </button>
+          </header>
+
+          <!-- Center Focus Stack: Flat Reading Flow with Graduated Blur -->
+          <div
+            id="focus-stack"
+            class="flex-1 flex flex-col justify-center gap-space-5 max-w-xl mx-auto w-full py-space-6 stack-shifting-in"
+          >
+            <!-- Far Previous Sentence (Heavier Blur) -->
+            <p
+              id="slot-far-prev"
+              class="font-body text-body-md text-on-surface-variant depth-blur-far text-pretty"
+              aria-hidden="true"
+            >
+              Metacognition is an awareness of one's thought processes and an understanding of the
+              patterns behind them.
+            </p>
+
+            <!-- Near Previous Sentence (Lighter Blur) -->
+            <p
+              id="slot-near-prev"
+              class="font-body text-body-md text-on-surface-variant depth-blur-near text-pretty"
+              aria-hidden="true"
+            >
+              In simple terms it is "to think about one's own thinking", derived from the root word
+              meta meaning "beyond" or "on top of".
+            </p>
+
+            <!-- Active Quiz Sentence (Flat, Full Visibility & Sharp Focus) -->
+            <p
+              id="active-sentence"
+              class="font-headline text-headline-md text-on-surface text-pretty leading-relaxed sentence-active"
+            >
+              There are generally two components of metacognition: (1) cognitive conceptions and (2)
+              a
+              <span
+                id="blank-slot"
+                class="inline-flex items-center px-space-2 py-0.5 mx-space-1 rounded-sm bg-surface-container-high border border-primary text-primary font-mono text-mono-sm"
+                >______</span
+              >
+              regulation system.
+            </p>
+
+            <!-- Near Next Sentence (Lighter Blur) -->
+            <p
+              id="slot-near-next"
+              class="font-body text-body-md text-on-surface-variant depth-blur-near text-pretty"
+              aria-hidden="true"
+            >
+              Research has shown that both components of metacognition play key roles in
+              metaconceptual knowledge and learning.
+            </p>
+
+            <!-- Far Next Sentence (Heavier Blur) -->
+            <p
+              id="slot-far-next"
+              class="font-body text-body-md text-on-surface-variant depth-blur-far text-pretty"
+              aria-hidden="true"
+            >
+              Metamemory, defined as knowing about memory and mnemonic strategies, is an important
+              aspect of metacognition.
+            </p>
+          </div>
+
+          <!-- Bottom Answer Input Bar -->
+          <div class="flex flex-col gap-space-2">
+            <div
+              id="hint-pill"
+              class="px-space-1 font-mono text-mono-sm text-on-surface-variant hidden"
+            >
+              Hint: starts with "c"
+            </div>
+            <div
+              class="bg-surface-container border border-outline-variant rounded-md p-space-2 flex items-center gap-space-2"
+            >
+              <label for="quiz-answer-input" class="sr-only">Type the missing word</label>
+              <input
+                id="quiz-answer-input"
+                type="text"
+                placeholder="Type the missing word and press Enter..."
+                class="flex-1 bg-transparent border-0 text-body-md text-on-surface placeholder:text-on-surface-variant focus:ring-0"
+              />
+              <button
+                id="hint-btn"
+                type="button"
+                class="px-space-3 py-space-1 rounded-sm bg-surface-container-high text-on-surface-variant font-label text-label-md hover:text-on-surface transition-colors duration-state-change"
+              >
+                Hint
+              </button>
+              <button
+                id="submit-answer-btn"
+                type="button"
+                aria-label="Submit answer"
+                class="w-9 h-9 rounded bg-primary text-on-primary flex items-center justify-center transition-opacity duration-state-change hover:opacity-90"
+              >
+                <span class="material-symbols-outlined text-[18px]" aria-hidden="true"
+                  >arrow_forward</span
+                >
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right Panel: Time, Score, Question Tracker & Platform Companion Avatar -->
+        <aside
+          aria-label="Quiz status and companion"
+          class="lg:col-span-5 bg-surface-container-low flex flex-col justify-between p-space-6 gap-space-6"
+        >
+          <div class="flex-1 flex flex-col justify-center gap-space-6">
+            <!-- Time & Score Header Cards -->
+            <div class="grid grid-cols-2 gap-space-3">
+              <div
+                class="bg-surface-container border border-outline-variant rounded-md p-space-4 flex flex-col gap-space-1"
+              >
+                <span class="font-mono text-mono-sm text-on-surface-variant uppercase">Time</span>
+                <span
+                  id="quiz-timer"
+                  class="font-mono text-headline-lg text-on-surface tabular-nums"
+                  >01:24</span
+                >
+              </div>
+              <div
+                class="bg-surface-container border border-outline-variant rounded-md p-space-4 flex flex-col gap-space-1"
+              >
+                <span class="font-mono text-mono-sm text-on-surface-variant uppercase">Score</span>
+                <span
+                  id="quiz-score"
+                  class="font-mono text-headline-lg text-on-surface tabular-nums"
+                  >1 / 5</span
+                >
+              </div>
+            </div>
+
+            <!-- Platform Companion Avatar (Funny Cat PFPs + Sarcastic Reactions) -->
+            <div
+              class="bg-surface-container border border-outline-variant rounded-lg p-space-4 flex items-center gap-space-4"
+            >
+              <!-- Funny Cat PFP -->
+              <img
+                id="companion-avatar"
+                src="../../uploads/image-e40cfb.png"
+                alt="Judging cat companion"
+                class="w-16 h-16 rounded-md border border-outline object-cover shrink-0 bg-surface-container-high"
+              />
+              <!-- Speech Bubble with Predefined Sarcastic Messages -->
+              <div
+                class="flex-1 bg-surface-container-lowest border border-outline-variant rounded-md p-space-4"
+              >
+                <p id="companion-msg" class="font-body text-body-md text-on-surface text-pretty">
+                  "I'm squinting at you. The missing word is literally paired with it earlier in the
+                  same sentence."
+                </p>
+              </div>
+            </div>
+
+            <!-- Question Progress Map (Move-list style) -->
+            <div class="flex flex-col gap-space-3">
+              <div class="flex items-center justify-between">
+                <span class="font-label text-label-md text-on-surface-variant">Progress</span>
+                <span class="font-mono text-mono-sm text-on-surface-variant tabular-nums"
+                  >5 sentences</span
+                >
+              </div>
+              <div class="grid grid-cols-5 gap-space-2" id="progress-dots">
+                <div class="h-2 rounded-sm bg-primary"></div>
+                <div
+                  class="h-2 rounded-sm bg-surface-container-highest border border-primary"
+                ></div>
+                <div class="h-2 rounded-sm bg-surface-container-high"></div>
+                <div class="h-2 rounded-sm bg-surface-container-high"></div>
+                <div class="h-2 rounded-sm bg-surface-container-high"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Bottom Action Footer -->
+          <div class="flex items-center justify-between pt-space-4 border-t border-outline-variant">
+            <span class="font-mono text-mono-sm text-on-surface-variant"
+              >Press Enter to submit</span
+            >
+            <button
+              id="skip-btn"
+              type="button"
+              class="px-space-3 py-space-2 rounded bg-surface-container-high border border-outline-variant text-on-surface font-label text-label-md hover:bg-surface-container-highest transition-colors duration-state-change"
+            >
+              Skip sentence
+            </button>
+          </div>
+        </aside>
+      </main>
+    </div>
+
+    <script>
+      ;(function () {
+        const input = document.getElementById("quiz-answer-input")
+        const submitBtn = document.getElementById("submit-answer-btn")
+        const skipBtn = document.getElementById("skip-btn")
+        const hintBtn = document.getElementById("hint-btn")
+        const hintPill = document.getElementById("hint-pill")
+        const companionAvatar = document.getElementById("companion-avatar")
+        const companionMsg = document.getElementById("companion-msg")
+        const scoreEl = document.getElementById("quiz-score")
+        const counterEl = document.getElementById("quiz-counter")
+        const progressDots = document.getElementById("progress-dots")
+        const focusStack = document.getElementById("focus-stack")
+        const slotFarPrev = document.getElementById("slot-far-prev")
+        const slotNearPrev = document.getElementById("slot-near-prev")
+        const activeSentenceEl = document.getElementById("active-sentence")
+        const slotNearNext = document.getElementById("slot-near-next")
+        const slotFarNext = document.getElementById("slot-far-next")
+
+        const catMoods = {
+          judging: "../../uploads/image-e40cfb.png", // squinting close-up white cat
+          blep: "../../uploads/image-a2ed8d.png", // mocking tongue-out orange cat
+          laser: "../../uploads/image-45ca76.png", // laser eyes tabby cat
+          gamer: "../../uploads/image-65de1c.png", // headphones + red bull cat
+          zen: "../../uploads/image-eb923c.png", // peaceful cat with autumn leaf
+        }
+
+        const sentences = [
+          {
+            plain:
+              "Metacognition is an awareness of one's thought processes and an understanding of the patterns behind them.",
+            before: "",
+            blank: "",
+            after: "",
+            hint: "",
+            praise: "",
+          },
+          {
+            plain:
+              'In simple terms it is "to think about one\'s own thinking", derived from the root word meta meaning "beyond" or "on top of".',
+            before: "In simple terms it is \"to think about one's own ",
+            blank: "thinking",
+            after: '", derived from the root word meta meaning "beyond" or "on top of".',
+            hint: 'Hint: starts with "t"',
+            praise: '"Wow, you actually got one. Do not let it go to your head."',
+          },
+          {
+            plain:
+              "There are generally two components of metacognition: (1) cognitive conceptions and (2) a cognitive regulation system.",
+            before:
+              "There are generally two components of metacognition: (1) cognitive conceptions and (2) a ",
+            blank: "cognitive",
+            after: " regulation system.",
+            hint: 'Hint: starts with "c"',
+            praise:
+              '"Okay, Einstein. One point. Only took you staring at the word right next to it."',
+          },
+          {
+            plain:
+              "Research has shown that both components of metacognition play key roles in metaconceptual knowledge and learning.",
+            before:
+              "Research has shown that both components of metacognition play key roles in metaconceptual ",
+            blank: "knowledge",
+            after: " and learning.",
+            hint: 'Hint: starts with "k"',
+            praise: '"Look at you actually reading the passage. Shocking, honestly."',
+          },
+          {
+            plain:
+              "Metamemory, defined as knowing about memory and mnemonic strategies, is an important aspect of metacognition.",
+            before: "Metamemory, defined as knowing about memory and ",
+            blank: "mnemonic",
+            after: " strategies, is an important aspect of metacognition.",
+            hint: 'Hint: starts with "m"',
+            praise: '"Inner peace achieved. One sentence left before I can go back to sleep."',
+          },
+          {
+            plain:
+              "Self-regulated learners continuously monitor their comprehension and adjust strategies when gaps appear.",
+            before: "Self-regulated learners continuously monitor their ",
+            blank: "comprehension",
+            after: " and adjust strategies when gaps appear.",
+            hint: 'Hint: starts with "c"',
+            praise: '"Alright, calm down, laser brain. You finished the whole thing."',
+          },
+          {
+            plain: "Reflecting on how you learn turns passive reading into durable understanding.",
+            before: "",
+            blank: "",
+            after: "",
+            hint: "",
+            praise: "",
+          },
+        ]
+
+        let currentIndex = 2 // Starts on 2 / 5
+        let score = 1
+        let isTransitioning = false
+
+        function setCompanion(moodKey, message) {
+          companionAvatar.src = catMoods[moodKey]
+          companionMsg.textContent = message
+        }
+
+        function escapeHtml(str) {
+          return str.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        }
+
+        function renderSlots() {
+          const current = sentences[currentIndex]
+          slotFarPrev.textContent = sentences[currentIndex - 2]?.plain || ""
+          slotNearPrev.textContent = sentences[currentIndex - 1]?.plain || ""
+          slotNearNext.textContent = sentences[currentIndex + 1]?.plain || ""
+          slotFarNext.textContent = sentences[currentIndex + 2]?.plain || ""
+
+          activeSentenceEl.innerHTML =
+            escapeHtml(current.before) +
+            '<span id="blank-slot" class="inline-flex items-center px-space-2 py-0.5 mx-space-1 rounded-sm bg-surface-container-high border border-primary text-primary font-mono text-mono-sm">______</span>' +
+            escapeHtml(current.after)
+
+          counterEl.textContent = "· " + currentIndex + " / 5"
+          hintPill.textContent = current.hint
+          hintPill.classList.add("hidden")
+          input.value = ""
+
+          const dots = progressDots.children
+          for (let i = 0; i < dots.length; i++) {
+            dots[i].className =
+              "h-2 rounded-sm " +
+              (i < currentIndex - 1
+                ? "bg-primary"
+                : i === currentIndex - 1
+                  ? "bg-surface-container-highest border border-primary"
+                  : "bg-surface-container-high")
+          }
+        }
+
+        function advanceUpward() {
+          if (currentIndex >= 5) {
+            setCompanion(
+              "laser",
+              '"Finished. My laser eyes saw every single hesitation, by the way."'
+            )
+            input.disabled = true
+            submitBtn.disabled = true
+            skipBtn.disabled = true
+            return
+          }
+          isTransitioning = true
+          focusStack.classList.remove("stack-shifting-in")
+          focusStack.classList.add("stack-shifting-out")
+          setTimeout(() => {
+            currentIndex += 1
+            renderSlots()
+            focusStack.classList.remove("stack-shifting-out")
+            focusStack.classList.add("stack-shifting-in")
+            isTransitioning = false
+          }, 220)
+        }
+
+        hintBtn.addEventListener("click", () => {
+          hintPill.classList.remove("hidden")
+          setCompanion(
+            "gamer",
+            "\"Here's a hint since we're apparently struggling: " +
+              sentences[currentIndex].hint.toLowerCase() +
+              ". You're welcome.\""
+          )
+        })
+
+        function checkAnswer() {
+          if (isTransitioning) return
+          const val = input.value.trim().toLowerCase()
+          if (!val) return
+          const current = sentences[currentIndex]
+          const blankSlot = document.getElementById("blank-slot")
+          if (val === current.blank) {
+            score = Math.min(5, score + 1)
+            scoreEl.textContent = score + " / 5"
+            blankSlot.textContent = current.blank
+            blankSlot.classList.remove(
+              "border-primary",
+              "text-primary",
+              "bg-surface-container-high"
+            )
+            blankSlot.classList.add("bg-primary", "text-on-primary")
+            setCompanion(currentIndex === 5 ? "laser" : "zen", current.praise)
+            isTransitioning = true
+            setTimeout(advanceUpward, 320)
+          } else {
+            setCompanion(
+              "blep",
+              '"Yeah, no. Did we read the same paragraph or are we just guessing random words?"'
+            )
+          }
+        }
+
+        skipBtn.addEventListener("click", () => {
+          if (isTransitioning) return
+          setCompanion("judging", '"Skipping already? Bold strategy. Moving on, I guess."')
+          advanceUpward()
+        })
+
+        submitBtn.addEventListener("click", checkAnswer)
+        input.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") checkAnswer()
+        })
+      })()
+    </script>
+  </body>
+</html>
