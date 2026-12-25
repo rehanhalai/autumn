@@ -55,7 +55,37 @@ describe("SplitWorkspace", () => {
     expect(screen.getByText("Key point one")).toBeInTheDocument()
     expect(screen.getByText("Summarization done")).toBeInTheDocument()
     expect(screen.getByText("1.8s · 120 tokens")).toBeInTheDocument()
+    expect(screen.getByRole("button", { name: /view concept map/i })).toBeDisabled()
     expect(screen.getByRole("button", { name: /auto generate flash notes/i })).toBeDisabled()
+  })
+
+  it("fires view concept map and flash notes callbacks with activeDocId", async () => {
+    const user = userEvent.setup()
+    const onViewConceptMap = vi.fn()
+    const onGenerateFlashNotes = vi.fn()
+
+    render(
+      <TooltipProvider>
+        <SplitWorkspace
+          status="done"
+          sourceType="raw"
+          resourceText="Source content"
+          summaryText="Summary text"
+          progressEvents={[]}
+          errorMessage={null}
+          activeDocId={42}
+          onReset={vi.fn()}
+          onViewConceptMap={onViewConceptMap}
+          onGenerateFlashNotes={onGenerateFlashNotes}
+        />
+      </TooltipProvider>
+    )
+
+    await user.click(screen.getByRole("button", { name: /view concept map/i }))
+    expect(onViewConceptMap).toHaveBeenCalledWith(42)
+
+    await user.click(screen.getByRole("button", { name: /auto generate flash notes/i }))
+    expect(onGenerateFlashNotes).toHaveBeenCalledWith(42)
   })
 
   it("renders error alert with retry action", async () => {
