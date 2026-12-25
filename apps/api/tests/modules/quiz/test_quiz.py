@@ -338,3 +338,122 @@ async def test_generate_cards_returns_503_when_yake_missing(
 
     assert resp.status_code == 503
     assert "local-ai" in resp.json()["detail"]
+
+
+async def test_score_empty_db_returns_zeros(
+    db_override: async_sessionmaker[AsyncSession],
+) -> None:
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        resp = await client.get("/api/score")
+
+    assert resp.status_code == 200
+    assert resp.json() == {"score": 0, "total_answered": 0}
+
+
+async def test_score_persists_once_per_card_and_ignores_repeats_and_skips(
+    db_override: async_sessionmaker[AsyncSession],
+) -> None:
+    from autumn_api.modules.quiz.models import Card
+
+    saved = [
+        (
+            0,
+            "Neuroplasticity allows the human brain to reorganize neural pathways after learning.",
+            0.95,
+            True,
+        ),
+        (
+            1,
+            "Spaced repetition strengthens long term memory retention across "
+            "multiple review sessions.",
+            0.88,
+            True,
+        ),
+        (
+            2,
+            "Active recall testing outperforms passive rereading on delayed "
+            "comprehension examinations.",
+            0.82,
+            True,
+        ),
+    ]
+    doc_id = await _seed_document(
+        db_override,
+        cleaned_text=" ".join(item[1] for item in saved),
+        sentences=saved,
+    )
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+        cards = (await client.post(f"/api/documents/{doc_id}/cards")).json()
+        assert len(cards) == 3
+        c1, c2, c3 = cards[0], cards[1], cards[2]
+
+        # 1. First correct answer on c1 sets answered_correct = 1
+        r1 = await client.post(
+            f"/api/cards/{c1['id']}/check",
+            json={"user_answer": c1["answer"], "response_time_ms": 1200},
+        )
+        assert r1.status_code == 200
+        assert r1.json() == {
+            "correct": True,
+            "expected_answer": c1["answer"],
+            "match_score": 1.0,
+            "already_scored": False,
+            "score": 1,
+            "total_answered": 1,
+        }
+
+        # 2. Repeat wrong answer on c1 does NOT overwrite score
+        r1_repeat = await client.post(
+            f"/api/cards/{c1['id']}/check",
+            json={"user_answer": "totallywronganswer"},
+        )
+        assert r1_repeat.status_code == 200
+        assert r1_repeat.json()["correct"] is False
+        assert r1_repeat.json()["already_scored"] is True
+        assert r1_repeat.json()["score"] == 1
+        assert r1_repeat.json()["total_answered"] == 1
+
+        # 3. First wrong answer on c2 sets answered_correct = 0
+        r2 = await client.post(
+            f"/api/cards/{c2['id']}/check",
+            json={"user_answer": "totallywronganswer"},
+        )
+        assert r2.status_code == 200
+        assert r2.json()["correct"] is False
+        assert r2.json()["already_scored"] is False
+        assert r2.json()["score"] == 1
+        assert r2.json()["total_answered"] == 2
+
+        # 4. Repeat correct answer on c2 leaves answered_correct = 0 and score unchanged
+        r2_repeat = await client.post(
+            f"/api/cards/{c2['id']}/check",
+            json={"user_answer": c2["answer"]},
+        )
+        assert r2_repeat.status_code == 200
+        assert r2_repeat.json()["correct"] is True
+        assert r2_repeat.json()["already_scored"] is True
+        assert r2_repeat.json()["score"] == 1
+        assert r2_repeat.json()["total_answered"] == 2
+
+        # 5. Skipping c3 leaves answered_correct as NULL and does not affect totals
+        skip_resp = await client.patch(f"/api/cards/{c3['id']}/skip")
+        assert skip_resp.status_code == 200
+
+        # 6. GET /api/score returns exact totals
+        score_resp = await client.get("/api/score")
+        assert score_resp.status_code == 200
+        assert score_resp.json() == {"score": 1, "total_answered": 2}
+
+    async with db_override() as session:
+        row1 = await session.get(Card, c1["id"])
+        row2 = await session.get(Card, c2["id"])
+        row3 = await session.get(Card, c3["id"])
+        assert row1 is not None
+        assert row1.answered_correct == 1
+        assert row2 is not None
+        assert row2.answered_correct == 0
+        assert row3 is not None
+        assert row3.answered_correct is None

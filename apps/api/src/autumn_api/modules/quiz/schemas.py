@@ -25,11 +25,21 @@ class CheckAnswerRequest(BaseModel):
 
 
 class CheckAnswerResponse(BaseModel):
-    """Fuzzy-match grading result for a recall attempt."""
+    """Fuzzy-match grading result and updated persistent score totals."""
 
     correct: bool
     expected_answer: str
     match_score: float
+    already_scored: bool
+    score: int
+    total_answered: int
+
+
+class ScoreResponse(BaseModel):
+    """Persistent recall score totals across all cards."""
+
+    score: int
+    total_answered: int
 
 
 class SkipCardResponse(BaseModel):

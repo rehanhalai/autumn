@@ -5,7 +5,7 @@ from typing import Annotated, Literal, cast
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.concurrency import run_in_threadpool
-from sqlalchemy import select
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from autumn_api.core.database import get_db
@@ -16,6 +16,7 @@ from autumn_api.modules.quiz.schemas import (
     CardOut,
     CheckAnswerRequest,
     CheckAnswerResponse,
+    ScoreResponse,
     SkipCardResponse,
 )
 from autumn_api.modules.quiz.service import (
@@ -144,22 +145,58 @@ async def get_document_cards(
     return await _load_active_cards(db, doc_id)
 
 
+async def _get_score_totals(db: AsyncSession) -> tuple[int, int]:
+    """Return (score, total_answered) computed directly from cards.answered_correct."""
+    score = int(
+        await db.scalar(select(func.count()).select_from(Card).where(Card.answered_correct == 1))
+        or 0
+    )
+    total_answered = int(
+        await db.scalar(
+            select(func.count()).select_from(Card).where(Card.answered_correct.is_not(None))
+        )
+        or 0
+    )
+    return score, total_answered
+
+
+@router.get("/score")
+async def get_score(
+    db: Annotated[AsyncSession, Depends(get_db)],
+) -> ScoreResponse:
+    """Return the user's persistent recall score and total answered card count."""
+    score, total_answered = await _get_score_totals(db)
+    return ScoreResponse(score=score, total_answered=total_answered)
+
+
 @router.post("/cards/{card_id}/check")
 async def check_card_answer(
     card_id: int,
     payload: CheckAnswerRequest,
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> CheckAnswerResponse:
-    """Check a user's answer using case-insensitive fuzzy matching."""
+    """Check a user's answer using case-insensitive fuzzy matching and score once per card."""
     card = await db.get(Card, card_id)
     if card is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Card not found.")
 
     correct, match_score = check_answer(payload.user_answer, card.answer)
+    result = await db.execute(
+        update(Card)
+        .where(Card.id == card_id, Card.answered_correct.is_(None))
+        .values(answered_correct=1 if correct else 0)
+    )
+    already_scored = getattr(result, "rowcount", 0) == 0
+    await db.commit()
+
+    score, total_answered = await _get_score_totals(db)
     return CheckAnswerResponse(
         correct=correct,
         expected_answer=card.answer,
         match_score=match_score,
+        already_scored=already_scored,
+        score=score,
+        total_answered=total_answered,
     )
 
 
