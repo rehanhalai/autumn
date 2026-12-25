@@ -11,6 +11,14 @@ test("streams summary via POST /api/summary and displays resource + summary pane
     })
   })
 
+  await page.route("**/api/score", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ score: 0, total_answered: 0 }),
+    })
+  })
+
   await page.route("**/api/documents/1", async (route) => {
     await route.fulfill({
       status: 200,
@@ -48,14 +56,14 @@ test("streams summary via POST /api/summary and displays resource + summary pane
 
   await page.goto("/")
 
-  await expect(page.getByText("empty")).toBeVisible()
+  await expect(page.getByText("No saved summaries yet.")).toBeVisible()
   await page
-    .getByPlaceholder("Paste text to summarize...")
+    .getByRole("textbox", { name: /paste pdf, url, or raw text/i })
     .fill("Active recall improves memory. Spaced repetition builds retention.")
-  await page.getByRole("button", { name: "Summarize" }).click()
+  await page.getByRole("button", { name: /summarize input/i }).click()
 
   await expect(page.getByText("Active recall strengthens long-term memory.")).toBeVisible()
-  await expect(page.getByText("summarization done")).toBeVisible()
+  await expect(page.getByText(/summarization done/i)).toBeVisible()
   await expect(page.getByRole("button", { name: /auto generate flash notes/i })).toBeVisible()
 })
 
@@ -70,6 +78,14 @@ test("displays inline error alert when backend returns 413 token limit exceeded"
     })
   })
 
+  await page.route("**/api/score", async (route) => {
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ score: 0, total_answered: 0 }),
+    })
+  })
+
   await page.route("**/api/summary", async (route) => {
     await route.fulfill({
       status: 413,
@@ -80,8 +96,10 @@ test("displays inline error alert when backend returns 413 token limit exceeded"
 
   await page.goto("/")
 
-  await page.getByPlaceholder("Paste text to summarize...").fill("Oversized input text")
-  await page.getByRole("button", { name: "Summarize" }).click()
+  await page
+    .getByRole("textbox", { name: /paste pdf, url, or raw text/i })
+    .fill("Oversized input text")
+  await page.getByRole("button", { name: /summarize input/i }).click()
 
   await expect(page.getByText("Input exceeds maximum of 25000 tokens.")).toBeVisible()
   await expect(page.getByRole("button", { name: /try again/i })).toBeVisible()
