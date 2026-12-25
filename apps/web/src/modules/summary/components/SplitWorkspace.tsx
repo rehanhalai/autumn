@@ -55,7 +55,7 @@ export function SplitWorkspace({
     <div className="grid flex-1 grid-cols-1 bg-background lg:grid-cols-2">
       <section
         aria-label="Resource"
-        className="flex flex-col justify-between gap-6 border-b border-border p-6 lg:border-r lg:border-b-0"
+        className="flex min-w-0 flex-col justify-between gap-6 border-b border-border p-6 lg:border-r lg:border-b-0"
       >
         <div className="flex min-h-0 flex-1 flex-col gap-4">
           <header className="flex items-center justify-between border-b border-border pb-3">
@@ -74,7 +74,7 @@ export function SplitWorkspace({
           </header>
 
           <ScrollArea className="max-h-[calc(100svh-16rem)] pr-3">
-            <article className="max-w-prose space-y-4 text-sm/relaxed text-pretty whitespace-pre-wrap text-foreground">
+            <article className="max-w-prose space-y-4 text-sm/relaxed wrap-anywhere text-pretty whitespace-pre-wrap text-foreground">
               {resourceText || "Waiting for source text..."}
             </article>
           </ScrollArea>

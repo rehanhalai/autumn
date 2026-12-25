@@ -131,7 +131,10 @@ export function SummaryPane({
   }
 
   return (
-    <section aria-label="Summary" className="flex flex-col justify-between gap-6 bg-muted/30 p-6">
+    <section
+      aria-label="Summary"
+      className="flex min-w-0 flex-col justify-between gap-6 bg-muted/30 p-6"
+    >
       <div className="flex min-h-0 flex-1 flex-col gap-5">
         <header className="flex items-center justify-between border-b border-border pb-3">
           <span className="text-xs font-medium text-muted-foreground">Summary</span>
@@ -186,8 +189,8 @@ export function SummaryPane({
           <Alert variant="destructive">
             <AlertCircle className="size-4" aria-hidden="true" />
             <AlertTitle>Unable to summarize</AlertTitle>
-            <AlertDescription className="mt-1 flex flex-col gap-3">
-              <p>{errorMessage || "An unexpected error occurred."}</p>
+            <AlertDescription className="mt-1 flex min-w-0 flex-col gap-3">
+              <p className="wrap-anywhere">{errorMessage || "An unexpected error occurred."}</p>
               <div>
                 <Button type="button" variant="outline" size="sm" onClick={onReset}>
                   <RotateCcw className="size-3.5" aria-hidden="true" />
