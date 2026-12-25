@@ -58,7 +58,8 @@ AsyncSessionLocal = async_sessionmaker(
 
 async def init_db(target_engine: AsyncEngine | None = None) -> None:
     """Create all database tables if they do not exist."""
-    import autumn_api.modules.processing.models  # noqa: F401
+    import autumn_api.modules.processing.models
+    import autumn_api.modules.quiz.models  # noqa: F401
 
     active_engine = target_engine or engine
     async with active_engine.begin() as conn:

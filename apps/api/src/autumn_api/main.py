@@ -10,6 +10,7 @@ from autumn_api.core.config import get_settings
 from autumn_api.core.database import engine, init_db
 from autumn_api.modules.health import router as health_router
 from autumn_api.modules.processing import router as processing_router
+from autumn_api.modules.quiz import router as quiz_router
 
 
 @asynccontextmanager
@@ -40,6 +41,7 @@ def create_app() -> FastAPI:
 
     application.include_router(health_router, prefix="/api")
     application.include_router(processing_router, prefix="/api")
+    application.include_router(quiz_router, prefix="/api")
 
     return application
 
