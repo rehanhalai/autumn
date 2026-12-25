@@ -75,11 +75,17 @@ export function SplitWorkspace({
             </span>
           </header>
 
-          <ScrollArea className="max-h-[calc(100svh-16rem)] pr-3">
-            <article className="max-w-prose space-y-4 text-sm/relaxed wrap-anywhere text-pretty whitespace-pre-wrap text-foreground">
-              {resourceText || "Waiting for source text..."}
-            </article>
-          </ScrollArea>
+          <div className="relative">
+            <ScrollArea className="h-[calc(100svh-10rem)] pr-3">
+              <article className="w-full space-y-4 pb-6 text-sm/relaxed wrap-anywhere text-pretty whitespace-pre-wrap text-foreground">
+                {resourceText || "Waiting for source text..."}
+              </article>
+            </ScrollArea>
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-0 bottom-0 h-8 bg-linear-to-t from-background to-transparent"
+            />
+          </div>
         </div>
 
         <div className="flex items-center gap-2 rounded-md border border-border bg-card p-2">
