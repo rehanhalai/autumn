@@ -1,6 +1,6 @@
 import { AlertCircle, Check, Layers, Network, RotateCcw } from "lucide-react"
-import type { ReactNode } from "react"
 
+import { MarkdownView } from "@/modules/summary/components/MarkdownView"
 import type { PipelineStatus, ProgressEventItem } from "@/modules/summary/types"
 import { Alert, AlertDescription, AlertTitle } from "@/shared/ui/alert"
 import { Badge } from "@/shared/ui/badge"
@@ -23,100 +23,12 @@ interface SummaryPaneProps {
   onGenerateFlashNotes?: (docId: number | null) => void
 }
 
-function renderInlineFormatting(text: string): ReactNode[] {
-  const tokens = text.split(/(\*\*[^*]+\*\*|\*[^*]+\*|\[[A-Za-z]?\d+\])/g)
-  return tokens.map((part, index) => {
-    if (part.startsWith("**") && part.endsWith("**") && part.length > 4) {
-      return <strong key={index}>{part.slice(2, -2)}</strong>
-    }
-    if (part.startsWith("*") && part.endsWith("*") && part.length > 2) {
-      return <em key={index}>{part.slice(1, -1)}</em>
-    }
-    if (/^\[[A-Za-z]?\d+\]$/.test(part)) {
-      return (
-        <span key={index} className="text-mono-sm font-mono text-muted-foreground">
-          {part}
-        </span>
-      )
-    }
-    return part
-  })
-}
-
-function SummaryContent({ text }: { text: string }) {
-  const lines = text.split("\n")
-  const blocks: ReactNode[] = []
-  let bulletBuffer: string[] = []
-
-  const flushBullets = (keyPrefix: string) => {
-    if (bulletBuffer.length === 0) {
-      return
-    }
-    blocks.push(
-      <ul key={keyPrefix} className="flex flex-col gap-3 text-sm/relaxed text-foreground">
-        {bulletBuffer.map((item, idx) => (
-          <li key={`${keyPrefix}-${idx}`} className="flex items-start gap-2">
-            <span className="mt-0.5 text-mono-sm font-mono text-muted-foreground">•</span>
-            <span className="text-pretty">{renderInlineFormatting(item)}</span>
-          </li>
-        ))}
-      </ul>
-    )
-    bulletBuffer = []
-  }
-
-  lines.forEach((rawLine, index) => {
-    const line = rawLine.trim()
-    if (!line) {
-      flushBullets(`bullets-${index}`)
-      return
-    }
-
-    if (/^[-*•]\s+/.test(line)) {
-      bulletBuffer.push(line.replace(/^[-*•]\s+/, ""))
-      return
-    }
-
-    flushBullets(`bullets-${index}`)
-
-    if (line.startsWith("### ")) {
-      blocks.push(
-        <h3 key={`h3-${index}`} className="text-sm font-semibold text-foreground">
-          {renderInlineFormatting(line.slice(4))}
-        </h3>
-      )
-    } else if (line.startsWith("## ")) {
-      blocks.push(
-        <h2 key={`h2-${index}`} className="text-base font-semibold text-foreground">
-          {renderInlineFormatting(line.slice(3))}
-        </h2>
-      )
-    } else if (line.startsWith("# ")) {
-      blocks.push(
-        <h1 key={`h1-${index}`} className="text-headline-md font-serif text-foreground">
-          {renderInlineFormatting(line.slice(2))}
-        </h1>
-      )
-    } else {
-      blocks.push(
-        <p key={`p-${index}`} className="text-sm/relaxed text-pretty text-foreground">
-          {renderInlineFormatting(line)}
-        </p>
-      )
-    }
-  })
-
-  flushBullets("bullets-end")
-
-  return <div className="flex max-w-prose flex-col gap-4">{blocks}</div>
-}
-
 export function SummaryPane({
   status,
   summaryText,
   progressEvents,
   durationSeconds = null,
-  tokenCount = null,
+  tokenCount: _tokenCount = null,
   errorMessage,
   activeDocId,
   onReset,
@@ -128,14 +40,11 @@ export function SummaryPane({
   if (durationSeconds !== null) {
     metricParts.push(`${durationSeconds}s`)
   }
-  if (tokenCount !== null) {
-    metricParts.push(`${tokenCount} tokens`)
-  }
 
   return (
     <section
       aria-label="Summary"
-      className="flex min-w-0 flex-col justify-between gap-6 bg-muted/30 p-6"
+      className="order-1 flex min-h-[calc(100svh-3.5rem)] min-w-0 flex-col justify-between gap-4 bg-muted/30 p-4 lg:order-2 lg:min-h-0 lg:gap-6 lg:overflow-hidden lg:p-6"
     >
       <div className="flex min-h-0 flex-1 flex-col gap-5">
         <header className="flex items-center justify-between border-b border-border pb-3">
@@ -204,9 +113,9 @@ export function SummaryPane({
         ) : null}
 
         {status === "done" ? (
-          <ScrollArea className="max-h-[calc(100svh-18rem)] pr-3">
+          <ScrollArea className="min-h-0 flex-1 pr-3">
             {summaryText ? (
-              <SummaryContent text={summaryText} />
+              <MarkdownView content={summaryText} />
             ) : (
               <p className="text-sm text-muted-foreground">No summary content returned.</p>
             )}
@@ -221,7 +130,7 @@ export function SummaryPane({
               <div className="flex items-center gap-2">
                 <span className="size-2 animate-pulse rounded-full bg-primary" aria-hidden="true" />
                 <span className="text-mono-sm font-mono font-medium text-foreground">
-                  Live SSE Progress
+                  Processing...
                 </span>
               </div>
               <span className="text-mono-sm font-mono text-muted-foreground tabular-nums">
@@ -229,15 +138,19 @@ export function SummaryPane({
               </span>
             </div>
 
-            <ul className="flex flex-col gap-1 text-mono-sm font-mono">
-              {progressEvents.map((event, idx) => {
-                const isLatest = idx === progressEvents.length - 1
+            <ul className="flex flex-col gap-1.5 text-mono-sm font-mono">
+              {progressEvents.slice(-3).map((event, idx, visible) => {
+                const distanceFromLatest = visible.length - 1 - idx
+                const depthClass =
+                  distanceFromLatest === 0
+                    ? "text-foreground opacity-100"
+                    : distanceFromLatest === 1
+                      ? "text-muted-foreground opacity-60 blur-[0.5px]"
+                      : "text-muted-foreground opacity-35 blur-[1px]"
                 return (
                   <li
                     key={event.id}
-                    className={`tabular-nums ${
-                      isLatest ? "text-foreground" : "text-muted-foreground"
-                    }`}
+                    className={`animate-in tabular-nums transition-all duration-300 fade-in slide-in-from-bottom-1 ${depthClass}`}
                   >
                     {event.timestamp} · {event.message}
                   </li>

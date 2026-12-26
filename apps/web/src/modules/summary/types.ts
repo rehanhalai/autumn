@@ -6,6 +6,8 @@ export interface DocumentSummary {
   id: number
   source_type: SourceType
   source_ref: string | null
+  title?: string | null
+  job_status?: string | null
   token_count: number
   created_at: string
   updated_at: string

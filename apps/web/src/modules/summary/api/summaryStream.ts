@@ -71,6 +71,8 @@ function formatProgressLabel(eventName: string): string | null {
       return "Source fetched"
     case "cleaning data":
       return "Cleaned text"
+    case "queued":
+      return "Queued behind another job..."
     case "starting Summarizing text":
       return "Summarizing..."
     case "Summarizing progression":

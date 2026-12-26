@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 
 import { getDocument, submitSummaryStream } from "@/modules/summary/api/summaryStream"
 import type {
@@ -51,8 +51,19 @@ export function useSummaryPipeline(options: UseSummaryPipelineOptions = {}) {
   const [activeDocId, setActiveDocId] = useState<number | null>(null)
 
   const abortRef = useRef<AbortController | null>(null)
+  const pollTimerRef = useRef<number | null>(null)
+
+  const clearPoll = useCallback(() => {
+    if (pollTimerRef.current !== null) {
+      window.clearTimeout(pollTimerRef.current)
+      pollTimerRef.current = null
+    }
+  }, [])
+
+  useEffect(() => clearPoll, [clearPoll])
 
   const startNew = useCallback(() => {
+    clearPoll()
     abortRef.current?.abort()
     abortRef.current = null
     setStatus("idle")
@@ -64,10 +75,11 @@ export function useSummaryPipeline(options: UseSummaryPipelineOptions = {}) {
     setTokenCount(null)
     setErrorMessage(null)
     setActiveDocId(null)
-  }, [])
+  }, [clearPoll])
 
   const submit = useCallback(
     async (payload: SummarySubmitPayload) => {
+      clearPoll()
       abortRef.current?.abort()
       const controller = new AbortController()
       abortRef.current = controller
@@ -119,6 +131,7 @@ export function useSummaryPipeline(options: UseSummaryPipelineOptions = {}) {
               if (count > 0) {
                 setTokenCount(count)
               }
+              onIndexed?.()
               void getDocument(docId)
                 .then((doc) => {
                   if (!controller.signal.aborted && doc.cleaned_text) {
@@ -154,41 +167,72 @@ export function useSummaryPipeline(options: UseSummaryPipelineOptions = {}) {
         setStatus("error")
       }
     },
-    [onIndexed]
+    [clearPoll, onIndexed]
   )
 
-  const selectDocument = useCallback(async (documentId: number) => {
-    abortRef.current?.abort()
-    abortRef.current = null
+  const selectDocument = useCallback(
+    async (documentId: number) => {
+      clearPoll()
+      abortRef.current?.abort()
+      abortRef.current = null
 
-    setStatus("processing")
-    setProgressEvents([
-      {
-        id: `${Date.now()}-load`,
-        timestamp: formatTimestamp(),
-        message: "Loading saved document...",
-        percent: 50,
-      },
-    ])
-    setDurationSeconds(null)
-    setTokenCount(null)
-    setErrorMessage(null)
-    setActiveDocId(documentId)
+      setStatus("processing")
+      setResourceText("")
+      setSummaryText("")
+      setProgressEvents([
+        {
+          id: `${Date.now()}-load`,
+          timestamp: formatTimestamp(),
+          message: "Loading saved document...",
+          percent: 50,
+        },
+      ])
+      setDurationSeconds(null)
+      setTokenCount(null)
+      setErrorMessage(null)
+      setActiveDocId(documentId)
 
-    try {
-      const doc = await getDocument(documentId)
-      setSourceType(doc.source_type)
-      setResourceText(doc.cleaned_text)
-      setSummaryText(doc.summary ?? "")
-      setTokenCount(doc.token_count)
-      setProgressEvents([])
-      setStatus("done")
-    } catch (err) {
-      const message = err instanceof Error ? err.message : "Failed to load document."
-      setErrorMessage(message)
-      setStatus("error")
-    }
-  }, [])
+      const fetchAndSync = async (isPoll: boolean) => {
+        try {
+          const doc = await getDocument(documentId)
+          setSourceType(doc.source_type)
+          setResourceText(doc.cleaned_text)
+          setTokenCount(doc.token_count)
+
+          if (doc.summary !== null) {
+            setSummaryText(doc.summary)
+            setProgressEvents([])
+            setStatus("done")
+            onIndexed?.()
+            return
+          }
+
+          setSummaryText("")
+          setStatus("processing")
+          if (!isPoll) {
+            setProgressEvents([
+              {
+                id: `${Date.now()}-pending`,
+                timestamp: formatTimestamp(),
+                message: "Summarizing in background...",
+                percent: 75,
+              },
+            ])
+          }
+          pollTimerRef.current = window.setTimeout(() => {
+            void fetchAndSync(true)
+          }, 3000)
+        } catch (err) {
+          const message = err instanceof Error ? err.message : "Failed to load document."
+          setErrorMessage(message)
+          setStatus("error")
+        }
+      }
+
+      await fetchAndSync(false)
+    },
+    [clearPoll, onIndexed]
+  )
 
   return {
     status,

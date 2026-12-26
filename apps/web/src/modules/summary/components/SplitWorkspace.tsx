@@ -1,11 +1,14 @@
-import { ArrowRight } from "lucide-react"
+import { ArrowRight, ChevronDown, ChevronUp } from "lucide-react"
+import { useState } from "react"
 
+import { MarkdownView } from "@/modules/summary/components/MarkdownView"
 import { SummaryPane } from "@/modules/summary/components/SummaryPane"
 import type { PipelineStatus, ProgressEventItem, SourceType } from "@/modules/summary/types"
 import { Badge } from "@/shared/ui/badge"
 import { Button } from "@/shared/ui/button"
 import { Input } from "@/shared/ui/input"
 import { ScrollArea } from "@/shared/ui/scroll-area"
+import { Skeleton } from "@/shared/ui/skeleton"
 
 interface SplitWorkspaceProps {
   status: PipelineStatus
@@ -52,14 +55,15 @@ export function SplitWorkspace({
 }: SplitWorkspaceProps) {
   const wordCount = countWords(resourceText)
   const isProcessing = status === "processing"
+  const [resourceExpanded, setResourceExpanded] = useState(false)
 
   return (
-    <div className="grid flex-1 grid-cols-1 bg-background lg:grid-cols-2">
+    <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-background lg:grid lg:h-full lg:grid-cols-2 lg:overflow-hidden">
       <section
         aria-label="Resource"
-        className="flex min-w-0 flex-col justify-between gap-6 border-b border-border p-6 lg:border-r lg:border-b-0"
+        className="order-2 flex min-w-0 flex-col justify-between gap-4 border-t border-border p-4 lg:order-1 lg:min-h-0 lg:gap-6 lg:border-t-0 lg:border-r lg:p-6"
       >
-        <div className="flex min-h-0 flex-1 flex-col gap-4">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 lg:gap-4">
           <header className="flex items-center justify-between border-b border-border pb-3">
             <div className="flex items-center gap-2">
               <span className="text-xs font-medium text-muted-foreground">Resource</span>
@@ -70,15 +74,57 @@ export function SplitWorkspace({
                 {SOURCE_LABELS[sourceType]}
               </Badge>
             </div>
-            <span className="text-mono-sm font-mono text-muted-foreground tabular-nums">
-              {wordCount} words
-            </span>
+            <div className="flex items-center gap-2">
+              <span className="text-mono-sm font-mono text-muted-foreground tabular-nums">
+                {wordCount} words
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-expanded={resourceExpanded}
+                aria-label={resourceExpanded ? "Collapse resource" : "Expand resource"}
+                className="lg:hidden"
+                onClick={() => setResourceExpanded((prev) => !prev)}
+              >
+                {resourceExpanded ? (
+                  <ChevronUp className="size-4" aria-hidden="true" />
+                ) : (
+                  <ChevronDown className="size-4" aria-hidden="true" />
+                )}
+              </Button>
+            </div>
           </header>
 
-          <div className="relative">
+          <div
+            className={`relative transition-all duration-200 ${
+              resourceExpanded ? "block" : "hidden lg:block"
+            }`}
+          >
             <ScrollArea className="h-[calc(100svh-10rem)] pr-3">
-              <article className="w-full space-y-4 pb-6 text-sm/relaxed wrap-anywhere text-pretty whitespace-pre-wrap text-foreground">
-                {resourceText || "Waiting for source text..."}
+              <article className="w-full pb-6">
+                {resourceText ? (
+                  <MarkdownView content={resourceText} />
+                ) : (
+                  <div
+                    className="flex flex-col gap-5"
+                    aria-busy="true"
+                    aria-label="Loading resource"
+                  >
+                    <div className="flex flex-col gap-2">
+                      <Skeleton className="h-5 w-1/3 rounded-sm bg-secondary" />
+                      <Skeleton className="h-3.5 w-full rounded-sm bg-secondary" />
+                      <Skeleton className="h-3.5 w-11/12 rounded-sm bg-secondary" />
+                      <Skeleton className="h-3.5 w-4/5 rounded-sm bg-secondary" />
+                    </div>
+                    <div className="flex flex-col gap-2 pt-2">
+                      <Skeleton className="h-4 w-2/5 rounded-sm bg-secondary" />
+                      <Skeleton className="h-3.5 w-full rounded-sm bg-secondary" />
+                      <Skeleton className="h-3.5 w-10/12 rounded-sm bg-secondary" />
+                      <Skeleton className="h-3.5 w-9/12 rounded-sm bg-secondary" />
+                    </div>
+                  </div>
+                )}
               </article>
             </ScrollArea>
             <div

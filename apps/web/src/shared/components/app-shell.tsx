@@ -36,10 +36,17 @@ interface AppShellProps {
 }
 
 function formatDocumentLabel(item: DocumentSummary): string {
+  if (item.title) {
+    return item.title
+  }
   if (item.source_ref) {
     return item.source_ref
   }
   return `Document #${item.id}`
+}
+
+function isDocumentPending(item: DocumentSummary): boolean {
+  return item.job_status === "queued" || item.job_status === "running"
 }
 
 function SourceTypeIcon({ sourceType }: { sourceType: DocumentSummary["source_type"] }) {
@@ -105,27 +112,37 @@ export function AppShell({
                       No saved summaries yet.
                     </p>
                   ) : (
-                    items.map((item) => (
-                      <SidebarMenuItem key={item.id}>
-                        <SidebarMenuButton
-                          type="button"
-                          isActive={activeDocId === item.id}
-                          tooltip={formatDocumentLabel(item)}
-                          onClick={() => onSelectDocument(item.id)}
-                        >
-                          <SourceTypeIcon sourceType={item.source_type} />
-                          <span className="truncate">{formatDocumentLabel(item)}</span>
-                        </SidebarMenuButton>
-                        <SidebarMenuAction
-                          type="button"
-                          showOnHover
-                          aria-label={`Delete ${formatDocumentLabel(item)}`}
-                          onClick={() => onDeleteDocument(item.id)}
-                        >
-                          <Trash2 className="size-3.5" aria-hidden="true" />
-                        </SidebarMenuAction>
-                      </SidebarMenuItem>
-                    ))
+                    items.map((item) => {
+                      const pending = isDocumentPending(item)
+                      return (
+                        <SidebarMenuItem key={item.id}>
+                          <SidebarMenuButton
+                            type="button"
+                            isActive={activeDocId === item.id}
+                            tooltip={pending ? "Generating summary..." : formatDocumentLabel(item)}
+                            onClick={() => onSelectDocument(item.id)}
+                          >
+                            <SourceTypeIcon sourceType={item.source_type} />
+                            {pending ? (
+                              <Skeleton
+                                aria-label="Loading summary title"
+                                className="h-3.5 w-28 rounded-sm bg-secondary"
+                              />
+                            ) : (
+                              <span className="truncate">{formatDocumentLabel(item)}</span>
+                            )}
+                          </SidebarMenuButton>
+                          <SidebarMenuAction
+                            type="button"
+                            showOnHover
+                            aria-label={`Delete ${formatDocumentLabel(item)}`}
+                            onClick={() => onDeleteDocument(item.id)}
+                          >
+                            <Trash2 className="size-3.5" aria-hidden="true" />
+                          </SidebarMenuAction>
+                        </SidebarMenuItem>
+                      )
+                    })
                   )}
                 </SidebarMenu>
               </ScrollArea>
@@ -143,7 +160,7 @@ export function AppShell({
       </Sidebar>
 
       <SidebarInset className="bg-background">
-        <div className="flex min-h-svh w-full flex-col">
+        <div className="flex h-svh w-full flex-col overflow-hidden">
           <header className="flex items-center justify-between border-b border-border px-4 py-3 md:hidden">
             <div className="flex items-center gap-2">
               <SidebarTrigger aria-label="Toggle history sidebar" />
@@ -152,7 +169,7 @@ export function AppShell({
             <ThemeToggle />
           </header>
 
-          <main className="flex min-h-0 flex-1 flex-col">{children}</main>
+          <main className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</main>
         </div>
       </SidebarInset>
     </SidebarProvider>

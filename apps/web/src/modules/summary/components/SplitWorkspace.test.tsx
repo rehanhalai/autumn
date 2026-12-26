@@ -27,7 +27,7 @@ describe("SplitWorkspace", () => {
 
     expect(screen.getByText("Metacognition is thinking about thinking.")).toBeInTheDocument()
     expect(screen.getByLabelText("Loading summary")).toBeInTheDocument()
-    expect(screen.getByText("Live SSE Progress")).toBeInTheDocument()
+    expect(screen.getByText("Processing...")).toBeInTheDocument()
     expect(screen.getByText("75%")).toBeInTheDocument()
     expect(screen.getByText("07:09:12 · Cleaned text")).toBeInTheDocument()
     expect(screen.getByText("07:09:14 · Summarizing...")).toBeInTheDocument()
@@ -54,7 +54,7 @@ describe("SplitWorkspace", () => {
     expect(screen.getByRole("heading", { name: "Overview" })).toBeInTheDocument()
     expect(screen.getByText("Key point one")).toBeInTheDocument()
     expect(screen.getByText("Summarization done")).toBeInTheDocument()
-    expect(screen.getByText("1.8s · 120 tokens")).toBeInTheDocument()
+    expect(screen.getByText("1.8s")).toBeInTheDocument()
     expect(screen.getByRole("button", { name: /view concept map/i })).toBeDisabled()
     expect(screen.getByRole("button", { name: /auto generate flash notes/i })).toBeDisabled()
   })
