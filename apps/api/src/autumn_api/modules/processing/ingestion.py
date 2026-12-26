@@ -1,12 +1,11 @@
 """Document ingestion (PDF, URL, RAW) and Phase 1 / Phase 2 text cleaning."""
 
 import asyncio
-import json
 import re
 from collections import Counter
 from collections.abc import Awaitable, Callable
 from typing import Literal
-from urllib.parse import quote, unquote, urlparse
+from urllib.parse import urlparse
 
 import fitz
 import httpx
@@ -49,6 +48,7 @@ _HTML_BOILERPLATE_RE = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 _HTML_TAG_RE = re.compile(r"<[^>]+>")
+_SUP_TAG_RE = re.compile(r"<sup\b[^>]*>.*?</sup>", re.IGNORECASE | re.DOTALL)
 _HYPHEN_BREAK_RE = re.compile(r"([A-Za-z])-\s*\n\s*([A-Za-z])")
 _MULTI_SPACE_RE = re.compile(r"[ \t\u00a0]+")
 _CONTROL_AND_ZERO_WIDTH_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f\u200b-\u200d\ufeff]")
@@ -65,7 +65,6 @@ _TRAILING_SECTION_RE = re.compile(
     r"^\s*(?:#{1,6}\s*)?(?:references|see also|further reading|external links|footnotes)\s*:?\s*$",
     re.IGNORECASE,
 )
-_WIKI_HEADING_RE = re.compile(r"^(={2,6})\s*(.+?)\s*\1\s*$", re.MULTILINE)
 
 
 def validate_url(url: str) -> str:
@@ -75,41 +74,6 @@ def validate_url(url: str) -> str:
     if parsed.scheme.lower() not in {"http", "https"} or not parsed.netloc:
         raise ValueError("Invalid URL: only http and https URLs are allowed.")
     return cleaned
-
-
-def _wikipedia_api_url(url: str) -> str | None:
-    """Return MediaWiki API URL if url points to a Wikipedia article, else None."""
-    parsed = urlparse(url)
-    host = parsed.netloc.lower()
-    if not host.endswith("wikipedia.org") or not parsed.path.startswith("/wiki/"):
-        return None
-    title = unquote(parsed.path[len("/wiki/") :]).strip("/")
-    if not title or ":" in title:
-        return None
-    return (
-        f"https://{host}/w/api.php"
-        f"?action=query&prop=extracts&explaintext=1&redirects=1&format=json&titles={quote(title)}"
-    )
-
-
-def _wiki_extract_to_markdown(payload_text: str) -> str | None:
-    """Parse MediaWiki JSON response and convert == Headings == to Markdown headings."""
-    try:
-        data = json.loads(payload_text)
-        pages = data.get("query", {}).get("pages", {})
-        if not isinstance(pages, dict):
-            return None
-        for page in pages.values():
-            if isinstance(page, dict) and isinstance(page.get("extract"), str):
-                extract = page["extract"].strip()
-                if extract:
-                    return _WIKI_HEADING_RE.sub(
-                        lambda m: f"{'#' * (len(m.group(1)) - 1)} {m.group(2)}",
-                        extract,
-                    )
-    except Exception:
-        return None
-    return None
 
 
 def extract_from_pdf(data: bytes, *, max_bytes: int = MAX_PDF_BYTES) -> str:
@@ -169,19 +133,9 @@ async def extract_from_url(
     *,
     fetch_html: Callable[[str], Awaitable[str]] | None = None,
 ) -> str:
-    """Download HTML (or Wikipedia MediaWiki extract) and extract main content as Markdown."""
+    """Download HTML and extract main content as Markdown using trafilatura."""
     valid_url = validate_url(url)
     fetcher = fetch_html or _default_fetch_html
-
-    wiki_api = _wikipedia_api_url(valid_url)
-    if wiki_api is not None and fetch_html is None:
-        try:
-            api_body = await _fetch_with_retries(wiki_api, fetcher)
-            wiki_md = _wiki_extract_to_markdown(api_body)
-            if wiki_md:
-                return wiki_md
-        except Exception:
-            pass
 
     html = await _fetch_with_retries(valid_url, fetcher)
     if not html or not html.strip():
@@ -197,7 +151,7 @@ async def extract_from_url(
     )
     if not extracted or not extracted.strip():
         raise ValueError("Could not extract main content from URL.")
-    return extracted.strip()
+    return _SUP_TAG_RE.sub("", extracted).strip()
 
 
 def _rejoin_wrapped_lines(text: str) -> str:

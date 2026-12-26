@@ -120,86 +120,88 @@ async def summarize_document(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> StreamingResponse:
     """Ingest PDF/URL/RAW text, clean, extract/summarize with Qwen3, and stream SSE."""
-    if model_lock.locked():
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="Busy: model is currently processing another request.",
-        )
+    source_type, source_ref, pdf_bytes, url, raw_text = await _parse_summary_input(request)
+    settings = get_settings()
+    initial_events: list[tuple[str, dict[str, Any]]] = []
 
-    await model_lock.acquire()
-    lock_handed_to_stream = False
-
-    try:
-        source_type, source_ref, pdf_bytes, url, raw_text = await _parse_summary_input(request)
-        settings = get_settings()
-        initial_events: list[tuple[str, dict[str, Any]]] = []
-
-        if source_type == "pdf":
-            initial_events.append(("fetch_started", {"source_type": "pdf", "ref": source_ref}))
-            try:
-                extracted = await run_in_threadpool(
-                    extract_from_pdf,
-                    pdf_bytes or b"",
-                    max_bytes=settings.max_pdf_bytes,
-                )
-            except ValueError as exc:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
-                ) from exc
-            initial_events.append(("fetch_done", {"source_type": "pdf", "ref": source_ref}))
-        elif source_type == "url":
-            initial_events.append(("fetch_started", {"source_type": "url", "ref": source_ref}))
-            try:
-                extracted = await extract_from_url(url or "")
-            except Exception as exc:
-                raise HTTPException(
-                    status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                    detail=f"Failed to fetch URL: {exc}",
-                ) from exc
-            initial_events.append(("fetch_done", {"source_type": "url", "ref": source_ref}))
-        else:
-            extracted = raw_text or ""
-
-        cleaned = clean_text(extracted, source_type=source_type)
-        if not cleaned:
+    if source_type == "pdf":
+        initial_events.append(("fetch_started", {"source_type": "pdf", "ref": source_ref}))
+        try:
+            extracted = await run_in_threadpool(
+                extract_from_pdf,
+                pdf_bytes or b"",
+                max_bytes=settings.max_pdf_bytes,
+            )
+        except ValueError as exc:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
+            ) from exc
+        initial_events.append(("fetch_done", {"source_type": "pdf", "ref": source_ref}))
+    elif source_type == "url":
+        initial_events.append(("fetch_started", {"source_type": "url", "ref": source_ref}))
+        try:
+            extracted = await extract_from_url(url or "")
+        except Exception as exc:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail="No usable text remained after cleaning.",
-            )
+                detail=f"Failed to fetch URL: {exc}",
+            ) from exc
+        initial_events.append(("fetch_done", {"source_type": "url", "ref": source_ref}))
+    else:
+        extracted = raw_text or ""
 
-        token_count = await run_in_threadpool(summarizer.count_tokens, cleaned)
-        initial_events.append(("cleaning data", {"token_count": token_count}))
-
-        if token_count > settings.max_input_tokens:
-            raise HTTPException(
-                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-                detail=(
-                    f"Input exceeds maximum of {settings.max_input_tokens} tokens "
-                    f"(got {token_count})."
-                ),
-            )
-
-        doc = Document(
-            source_type=source_type,
-            source_ref=source_ref,
-            cleaned_text=cleaned,
-            token_count=token_count,
+    cleaned = clean_text(extracted, source_type=source_type)
+    if not cleaned:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail="No usable text remained after cleaning.",
         )
-        db.add(doc)
-        await db.flush()
 
-        job = Job(doc_id=doc.id, status="running")
-        db.add(job)
-        await db.commit()
-        await db.refresh(doc)
-        await db.refresh(job)
-        doc_id = doc.id
-        job_id = job.id
+    token_count = await run_in_threadpool(summarizer.count_tokens, cleaned)
+    initial_events.append(("cleaning data", {"token_count": token_count}))
 
-        async def _event_stream() -> AsyncGenerator[str, None]:
+    if token_count > settings.max_input_tokens:
+        raise HTTPException(
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+            detail=(
+                f"Input exceeds maximum of {settings.max_input_tokens} tokens (got {token_count})."
+            ),
+        )
+
+    doc = Document(
+        source_type=source_type,
+        source_ref=source_ref,
+        cleaned_text=cleaned,
+        token_count=token_count,
+    )
+    db.add(doc)
+    await db.flush()
+
+    initial_job_status = "queued" if model_lock.locked() else "running"
+    job = Job(doc_id=doc.id, status=initial_job_status)
+    db.add(job)
+    await db.commit()
+    await db.refresh(doc)
+    await db.refresh(job)
+    doc_id = doc.id
+    job_id = job.id
+
+    async def _event_stream() -> AsyncGenerator[str, None]:
+        for event_name, payload in initial_events:
+            yield _format_sse(event_name, payload)
+
+        if model_lock.locked():
+            yield _format_sse(
+                "queued",
+                {"doc_id": doc_id, "message": "Queued behind another job..."},
+            )
+
+        async with model_lock:
             try:
-                for event_name, payload in initial_events:
-                    yield _format_sse(event_name, payload)
+                job_row = await db.get(Job, job_id)
+                if job_row is not None and job_row.status != "running":
+                    job_row.status = "running"
+                    await db.commit()
 
                 yield _format_sse("starting Summarizing text", {"doc_id": doc_id})
 
@@ -264,29 +266,62 @@ async def summarize_document(
                     job_row.finished_at = datetime.now(UTC)
                     await db.commit()
                 yield _format_sse("error", {"code": "PIPELINE_ERROR", "message": str(exc)})
-            finally:
-                if model_lock.locked():
-                    model_lock.release()
 
-        lock_handed_to_stream = True
-        return StreamingResponse(_event_stream(), media_type="text/event-stream")
-    finally:
-        if not lock_handed_to_stream and model_lock.locked():
-            model_lock.release()
+    return StreamingResponse(_event_stream(), media_type="text/event-stream")
+
+
+def _extract_topic_title(cleaned_text: str | None, summary_text: str | None) -> str | None:
+    """Derive a concise topic title from the first markdown heading or leading words."""
+    for candidate in (cleaned_text, summary_text):
+        if not candidate:
+            continue
+        for raw_line in candidate.splitlines():
+            line = raw_line.strip()
+            if not line:
+                continue
+            if line.startswith("#"):
+                heading = line.lstrip("#").strip(" *:-")
+                if heading:
+                    return heading[:60]
+        first = candidate.strip().splitlines()[0].strip(" *#:-")
+        if first:
+            words = first.split()[:4]
+            return " ".join(words)[:60]
+    return None
 
 
 @router.get("/documents")
 async def list_documents(
     db: Annotated[AsyncSession, Depends(get_db)],
 ) -> list[DocumentSummary]:
-    """List saved documents ordered newest first."""
+    """List saved documents ordered newest first with latest job status and topic title."""
     stmt = select(Document).order_by(Document.created_at.desc(), Document.id.desc())
     rows = (await db.scalars(stmt)).all()
+    if not rows:
+        return []
+
+    doc_ids = [row.id for row in rows]
+    job_rows = (
+        await db.scalars(select(Job).where(Job.doc_id.in_(doc_ids)).order_by(Job.id.desc()))
+    ).all()
+    latest_status_by_doc: dict[int, str] = {}
+    for job in job_rows:
+        if job.doc_id not in latest_status_by_doc:
+            latest_status_by_doc[job.doc_id] = job.status
+
+    summary_rows = (await db.scalars(select(Summary).where(Summary.doc_id.in_(doc_ids)))).all()
+    summary_by_doc: dict[int, str] = {}
+    for summary in summary_rows:
+        if summary.doc_id not in summary_by_doc:
+            summary_by_doc[summary.doc_id] = summary.content
+
     return [
         DocumentSummary(
             id=row.id,
             source_type=cast(SourceType, row.source_type),
             source_ref=row.source_ref,
+            title=_extract_topic_title(row.cleaned_text, summary_by_doc.get(row.id)),
+            job_status=latest_status_by_doc.get(row.id),
             token_count=row.token_count,
             created_at=row.created_at,
             updated_at=row.updated_at,

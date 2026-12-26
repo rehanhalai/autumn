@@ -12,6 +12,8 @@ class DocumentSummary(BaseModel):
     id: int
     source_type: Literal["pdf", "url", "raw"]
     source_ref: str | None
+    title: str | None = None
+    job_status: str | None = None
     token_count: int
     created_at: datetime
     updated_at: datetime

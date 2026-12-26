@@ -11,10 +11,12 @@ from typing import Any, Protocol
 from autumn_api.core.config import get_settings
 
 _SYSTEM_PROMPT = (
-    "Summarize the provided excerpts clearly and concisely. "
+    "Summarize the provided excerpts clearly and concisely in Markdown. "
+    "Start with a brief overview sentence, then group key points under short ## headings "
+    "with - bullet points. "
+    "Use **bold** only for key terms. "
     "Use only facts, names, numbers, and definitions explicitly stated in the text. "
     "Do not merge claims or attribute one person's idea to another. "
-    "If topics are unrelated, separate them into short paragraphs or bullet points. "
     "/no_think"
 )
 _THINK_BLOCK_RE = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)

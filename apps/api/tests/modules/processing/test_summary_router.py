@@ -211,7 +211,7 @@ async def test_summary_rejects_over_25000_tokens_with_413(
     assert resp.status_code == 413
 
 
-async def test_summary_returns_503_busy_when_model_lock_occupied(
+async def test_summary_queues_when_model_lock_occupied(
     db_override: async_sessionmaker[AsyncSession],
 ) -> None:
     app.dependency_overrides[get_summarizer] = lambda: FakeSummarizer()
@@ -221,15 +221,26 @@ async def test_summary_returns_503_busy_when_model_lock_occupied(
     try:
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+
+            async def _release_soon() -> None:
+                await asyncio.sleep(0.05)
+                if lock.locked():
+                    lock.release()
+
+            releaser = asyncio.create_task(_release_soon())
             resp = await client.post(
                 "/api/summary",
                 json={"source_type": "raw", "text": "Concurrent request."},
             )
+            await releaser
     finally:
-        lock.release()
+        if lock.locked():
+            lock.release()
         app.dependency_overrides.clear()
 
-    assert resp.status_code == 503
+    assert resp.status_code == 200
+    assert "event: queued" in resp.text
+    assert "event: summary results" in resp.text
 
 
 async def test_summary_emits_error_event_and_marks_job_failed_on_midstream_failure(
