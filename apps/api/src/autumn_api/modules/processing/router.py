@@ -11,7 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import StreamingResponse
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.datastructures import UploadFile
 
 from autumn_api.core.config import get_settings
@@ -39,6 +39,7 @@ router = APIRouter(tags=["processing"])
 
 model_lock = asyncio.Lock()
 _job_subscribers: set[asyncio.Queue[dict[str, Any]]] = set()
+_background_tasks: set[asyncio.Task[None]] = set()
 
 
 def _broadcast_job_event(
@@ -47,10 +48,13 @@ def _broadcast_job_event(
     job_id: int,
     job_status: str,
     title: str | None = None,
+    message: str | None = None,
 ) -> None:
     payload: dict[str, Any] = {"doc_id": doc_id, "job_id": job_id, "status": job_status}
     if title is not None:
         payload["title"] = title
+    if message is not None:
+        payload["message"] = message
     for queue in list(_job_subscribers):
         with contextlib.suppress(asyncio.QueueFull):
             queue.put_nowait(payload)
@@ -228,94 +232,142 @@ async def summarize_document(
     doc.token_count = token_count
     await db.commit()
 
+    stream_queue: asyncio.Queue[tuple[str, dict[str, Any]] | None] = asyncio.Queue()
+    task_session_factory = async_sessionmaker(
+        bind=db.bind,
+        class_=AsyncSession,
+        expire_on_commit=False,
+    )
+
+    async def _run_job() -> None:
+        async with task_session_factory() as task_db:
+            if model_lock.locked():
+                stream_queue.put_nowait(
+                    ("queued", {"doc_id": doc_id, "message": "Queued behind another job..."})
+                )
+
+            async with model_lock:
+                try:
+                    job_row = await task_db.get(Job, job_id)
+                    if job_row is not None and job_row.status != "running":
+                        job_row.status = "running"
+                        await task_db.commit()
+                        _broadcast_job_event(doc_id=doc_id, job_id=job_id, job_status="running")
+
+                    stream_queue.put_nowait(("starting Summarizing text", {"doc_id": doc_id}))
+                    _broadcast_job_event(
+                        doc_id=doc_id,
+                        job_id=job_id,
+                        job_status="running",
+                        message="Starting summarization...",
+                    )
+
+                    loop = asyncio.get_running_loop()
+                    progress_queue: asyncio.Queue[dict[str, int] | None] = asyncio.Queue()
+
+                    def _on_progress(info: dict[str, int]) -> None:
+                        loop.call_soon_threadsafe(progress_queue.put_nowait, info)
+
+                    def _run_summarize() -> SummarizationResult:
+                        try:
+                            return run_summarization_with_sentences(
+                                cleaned,
+                                summarizer,
+                                extractive_threshold=settings.extractive_threshold_tokens,
+                                extractive_target_tokens=settings.extractive_target_tokens,
+                                on_progress=_on_progress,
+                            )
+                        finally:
+                            loop.call_soon_threadsafe(progress_queue.put_nowait, None)
+
+                    sum_task = asyncio.create_task(run_in_threadpool(_run_summarize))
+                    while True:
+                        progress = await progress_queue.get()
+                        if progress is None:
+                            break
+                        stream_queue.put_nowait(("Summarizing progression", progress))
+                        completed_chunks = progress.get("completed", 0)
+                        total_chunks = progress.get("total", 0)
+                        msg = (
+                            f"Summarizing ({completed_chunks}/{total_chunks})..."
+                            if total_chunks
+                            else "Summarizing..."
+                        )
+                        _broadcast_job_event(
+                            doc_id=doc_id,
+                            job_id=job_id,
+                            job_status="running",
+                            message=msg,
+                        )
+
+                    result = await sum_task
+                    final_summary = result.summary
+
+                    for item in result.sentences:
+                        task_db.add(
+                            Sentence(
+                                doc_id=doc_id,
+                                sentence_index=item.sentence_index,
+                                text=item.text,
+                                score=item.score,
+                                is_selected=item.is_selected,
+                            )
+                        )
+
+                    summary_row = Summary(doc_id=doc_id, content=final_summary)
+                    task_db.add(summary_row)
+
+                    job_row = await task_db.get(Job, job_id)
+                    if job_row is not None:
+                        job_row.status = "completed"
+                        job_row.finished_at = datetime.now(UTC)
+                    await task_db.commit()
+                    _broadcast_job_event(
+                        doc_id=doc_id,
+                        job_id=job_id,
+                        job_status="completed",
+                        title=_extract_topic_title(cleaned, final_summary),
+                    )
+
+                    stream_queue.put_nowait(
+                        (
+                            "summary results",
+                            {
+                                "doc_id": doc_id,
+                                "summary": final_summary,
+                                "token_count": token_count,
+                            },
+                        )
+                    )
+                except Exception as exc:
+                    await task_db.rollback()
+                    job_row = await task_db.get(Job, job_id)
+                    if job_row is not None:
+                        job_row.status = "failed"
+                        job_row.error_msg = str(exc)
+                        job_row.finished_at = datetime.now(UTC)
+                        await task_db.commit()
+                        _broadcast_job_event(doc_id=doc_id, job_id=job_id, job_status="failed")
+                    stream_queue.put_nowait(
+                        ("error", {"code": "PIPELINE_ERROR", "message": str(exc)})
+                    )
+                finally:
+                    stream_queue.put_nowait(None)
+
+    task = asyncio.create_task(_run_job())
+    _background_tasks.add(task)
+    task.add_done_callback(_background_tasks.discard)
+
     async def _event_stream() -> AsyncGenerator[str, None]:
         for event_name, payload in initial_events:
             yield _format_sse(event_name, payload)
 
-        if model_lock.locked():
-            yield _format_sse(
-                "queued",
-                {"doc_id": doc_id, "message": "Queued behind another job..."},
-            )
-
-        async with model_lock:
-            try:
-                job_row = await db.get(Job, job_id)
-                if job_row is not None and job_row.status != "running":
-                    job_row.status = "running"
-                    await db.commit()
-                    _broadcast_job_event(doc_id=doc_id, job_id=job_id, job_status="running")
-
-                yield _format_sse("starting Summarizing text", {"doc_id": doc_id})
-
-                loop = asyncio.get_running_loop()
-                progress_queue: asyncio.Queue[dict[str, int] | None] = asyncio.Queue()
-
-                def _on_progress(info: dict[str, int]) -> None:
-                    loop.call_soon_threadsafe(progress_queue.put_nowait, info)
-
-                def _run_summarize() -> SummarizationResult:
-                    try:
-                        return run_summarization_with_sentences(
-                            cleaned,
-                            summarizer,
-                            extractive_threshold=settings.extractive_threshold_tokens,
-                            extractive_target_tokens=settings.extractive_target_tokens,
-                            on_progress=_on_progress,
-                        )
-                    finally:
-                        loop.call_soon_threadsafe(progress_queue.put_nowait, None)
-
-                sum_task = asyncio.create_task(run_in_threadpool(_run_summarize))
-                while True:
-                    progress = await progress_queue.get()
-                    if progress is None:
-                        break
-                    yield _format_sse("Summarizing progression", progress)
-
-                result = await sum_task
-                final_summary = result.summary
-
-                for item in result.sentences:
-                    db.add(
-                        Sentence(
-                            doc_id=doc_id,
-                            sentence_index=item.sentence_index,
-                            text=item.text,
-                            score=item.score,
-                            is_selected=item.is_selected,
-                        )
-                    )
-
-                summary_row = Summary(doc_id=doc_id, content=final_summary)
-                db.add(summary_row)
-
-                job_row = await db.get(Job, job_id)
-                if job_row is not None:
-                    job_row.status = "completed"
-                    job_row.finished_at = datetime.now(UTC)
-                await db.commit()
-                _broadcast_job_event(
-                    doc_id=doc_id,
-                    job_id=job_id,
-                    job_status="completed",
-                    title=_extract_topic_title(cleaned, final_summary),
-                )
-
-                yield _format_sse(
-                    "summary results",
-                    {"doc_id": doc_id, "summary": final_summary, "token_count": token_count},
-                )
-            except Exception as exc:
-                await db.rollback()
-                job_row = await db.get(Job, job_id)
-                if job_row is not None:
-                    job_row.status = "failed"
-                    job_row.error_msg = str(exc)
-                    job_row.finished_at = datetime.now(UTC)
-                    await db.commit()
-                    _broadcast_job_event(doc_id=doc_id, job_id=job_id, job_status="failed")
-                yield _format_sse("error", {"code": "PIPELINE_ERROR", "message": str(exc)})
+        while True:
+            item = await stream_queue.get()
+            if item is None:
+                break
+            event_name, payload = item
+            yield _format_sse(event_name, payload)
 
     return StreamingResponse(_event_stream(), media_type="text/event-stream")
 

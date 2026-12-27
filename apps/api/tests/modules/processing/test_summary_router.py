@@ -350,3 +350,47 @@ async def test_summary_creates_job_before_fetch_and_marks_failed_on_fetch_error(
         assert job.error_msg is not None
         assert "Upstream 502" in job.error_msg
         assert job.finished_at is not None
+
+
+async def test_summary_completes_after_client_disconnect_and_broadcasts_progress(
+    db_override: async_sessionmaker[AsyncSession],
+) -> None:
+    app.dependency_overrides[get_summarizer] = lambda: FakeSummarizer()
+
+    sub_queue: asyncio.Queue[dict[str, object]] = asyncio.Queue(maxsize=64)
+    processing_router._job_subscribers.add(sub_queue)
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            async with client.stream(
+                "POST",
+                "/api/summary",
+                json={"source_type": "raw", "text": "Detached background job test text."},
+            ) as resp:
+                assert resp.status_code == 200
+                # Disconnect after reading only the first event.
+                async for _ in resp.aiter_lines():
+                    break
+
+            for _ in range(50):
+                await asyncio.sleep(0.02)
+                async with db_override() as session:
+                    job = (await session.scalars(select(Job))).first()
+                    if job is not None and job.status == "completed":
+                        break
+    finally:
+        processing_router._job_subscribers.discard(sub_queue)
+        app.dependency_overrides.clear()
+
+    async with db_override() as session:
+        job = (await session.scalars(select(Job))).one()
+        summary = (await session.scalars(select(Summary))).one()
+        assert job.status == "completed"
+        assert summary.content == "Concise mock summary."
+
+    events: list[dict[str, object]] = []
+    while not sub_queue.empty():
+        events.append(sub_queue.get_nowait())
+    statuses = [e.get("status") for e in events]
+    assert "completed" in statuses
+    assert any(e.get("message") for e in events if e.get("status") == "running")

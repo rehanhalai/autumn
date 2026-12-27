@@ -51,19 +51,86 @@ export function useSummaryPipeline(options: UseSummaryPipelineOptions = {}) {
   const [activeDocId, setActiveDocId] = useState<number | null>(null)
 
   const abortRef = useRef<AbortController | null>(null)
-  const pollTimerRef = useRef<number | null>(null)
+  const selectionTokenRef = useRef(0)
 
-  const clearPoll = useCallback(() => {
-    if (pollTimerRef.current !== null) {
-      window.clearTimeout(pollTimerRef.current)
-      pollTimerRef.current = null
-    }
+  const appendProgress = useCallback((message: string) => {
+    setProgressEvents((prev) => {
+      const last = prev[prev.length - 1]
+      if (last?.message === message) {
+        return prev
+      }
+      const nextPercent = estimateProgressPercent(message, last?.percent ?? 15)
+      return [
+        ...prev,
+        {
+          id: `${Date.now()}-${prev.length}`,
+          timestamp: formatTimestamp(),
+          message,
+          percent: nextPercent,
+        },
+      ]
+    })
   }, [])
 
-  useEffect(() => clearPoll, [clearPoll])
+  useEffect(() => {
+    if (status !== "processing" || activeDocId === null || typeof EventSource === "undefined") {
+      return
+    }
+    const token = selectionTokenRef.current
+    const docId = activeDocId
+    const source = new EventSource("/api/jobs/events")
+
+    const handleJobStatus = (event: MessageEvent<string>) => {
+      try {
+        const data = JSON.parse(event.data) as {
+          doc_id?: number
+          status?: string
+          message?: string
+        }
+        if (data.doc_id !== docId || selectionTokenRef.current !== token) {
+          return
+        }
+        if (data.status === "queued") {
+          appendProgress("Queued behind another job...")
+        } else if (data.status === "running" && data.message) {
+          appendProgress(data.message)
+        } else if (data.status === "completed") {
+          void getDocument(docId)
+            .then((doc) => {
+              if (selectionTokenRef.current !== token) {
+                return
+              }
+              setSourceType(doc.source_type)
+              setResourceText(doc.cleaned_text)
+              setTokenCount(doc.token_count)
+              if (doc.summary !== null) {
+                setSummaryText(doc.summary)
+              }
+              setProgressEvents([])
+              setStatus("done")
+              onIndexed?.()
+            })
+            .catch(() => {
+              // Keep existing state if final fetch fails.
+            })
+        } else if (data.status === "failed") {
+          setErrorMessage(data.message ?? "Summarization failed.")
+          setStatus("error")
+        }
+      } catch {
+        // Ignore malformed SSE payloads.
+      }
+    }
+
+    source.addEventListener("job_status", handleJobStatus)
+    return () => {
+      source.removeEventListener("job_status", handleJobStatus)
+      source.close()
+    }
+  }, [activeDocId, appendProgress, onIndexed, status])
 
   const startNew = useCallback(() => {
-    clearPoll()
+    selectionTokenRef.current += 1
     abortRef.current?.abort()
     abortRef.current = null
     setStatus("idle")
@@ -75,11 +142,11 @@ export function useSummaryPipeline(options: UseSummaryPipelineOptions = {}) {
     setTokenCount(null)
     setErrorMessage(null)
     setActiveDocId(null)
-  }, [clearPoll])
+  }, [])
 
   const submit = useCallback(
     async (payload: SummarySubmitPayload) => {
-      clearPoll()
+      selectionTokenRef.current += 1
       abortRef.current?.abort()
       const controller = new AbortController()
       abortRef.current = controller
@@ -167,12 +234,12 @@ export function useSummaryPipeline(options: UseSummaryPipelineOptions = {}) {
         setStatus("error")
       }
     },
-    [clearPoll, onIndexed]
+    [onIndexed]
   )
 
   const selectDocument = useCallback(
     async (documentId: number) => {
-      clearPoll()
+      const token = ++selectionTokenRef.current
       abortRef.current?.abort()
       abortRef.current = null
 
@@ -192,46 +259,43 @@ export function useSummaryPipeline(options: UseSummaryPipelineOptions = {}) {
       setErrorMessage(null)
       setActiveDocId(documentId)
 
-      const fetchAndSync = async (isPoll: boolean) => {
-        try {
-          const doc = await getDocument(documentId)
-          setSourceType(doc.source_type)
-          setResourceText(doc.cleaned_text)
-          setTokenCount(doc.token_count)
-
-          if (doc.summary !== null) {
-            setSummaryText(doc.summary)
-            setProgressEvents([])
-            setStatus("done")
-            onIndexed?.()
-            return
-          }
-
-          setSummaryText("")
-          setStatus("processing")
-          if (!isPoll) {
-            setProgressEvents([
-              {
-                id: `${Date.now()}-pending`,
-                timestamp: formatTimestamp(),
-                message: "Summarizing in background...",
-                percent: 75,
-              },
-            ])
-          }
-          pollTimerRef.current = window.setTimeout(() => {
-            void fetchAndSync(true)
-          }, 3000)
-        } catch (err) {
-          const message = err instanceof Error ? err.message : "Failed to load document."
-          setErrorMessage(message)
-          setStatus("error")
+      try {
+        const doc = await getDocument(documentId)
+        if (selectionTokenRef.current !== token) {
+          return
         }
-      }
+        setSourceType(doc.source_type)
+        setResourceText(doc.cleaned_text)
+        setTokenCount(doc.token_count)
 
-      await fetchAndSync(false)
+        if (doc.summary !== null) {
+          setSummaryText(doc.summary)
+          setProgressEvents([])
+          setStatus("done")
+          onIndexed?.()
+          return
+        }
+
+        setSummaryText("")
+        setStatus("processing")
+        setProgressEvents([
+          {
+            id: `${Date.now()}-pending`,
+            timestamp: formatTimestamp(),
+            message: "Summarizing in background...",
+            percent: 75,
+          },
+        ])
+      } catch (err) {
+        if (selectionTokenRef.current !== token) {
+          return
+        }
+        const message = err instanceof Error ? err.message : "Failed to load document."
+        setErrorMessage(message)
+        setStatus("error")
+      }
     },
-    [clearPoll, onIndexed]
+    [onIndexed]
   )
 
   return {
