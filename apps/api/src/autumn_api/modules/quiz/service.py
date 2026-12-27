@@ -52,8 +52,10 @@ def _is_valid_candidate(candidate: str, sentence: str) -> re.Match[str] | None:
 
 def extract_cloze_from_sentence(sentence: str) -> tuple[str, str] | None:
     """Extract the top valid YAKE term and return (prompt_with_blank, verbatim_answer)."""
+    import importlib
+
     try:
-        import yake  # ty: ignore[import-not-found]
+        yake = importlib.import_module("yake")
     except ImportError as exc:
         raise YakeUnavailableError(
             "Cloze card generation requires the optional local-ai extra (`yake`). "
