@@ -58,7 +58,7 @@ def extract_concept_keywords(
         return []
 
     try:
-        import yake
+        import yake  # type: ignore[import-not-found]
     except ImportError as exc:
         raise YakeUnavailableError(
             "Concept map generation requires the optional local-ai extra (`yake`). "
