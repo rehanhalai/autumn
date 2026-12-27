@@ -1,6 +1,7 @@
 """Routes for POST /api/summary SSE pipeline and document history."""
 
 import asyncio
+import contextlib
 import json
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
@@ -20,6 +21,7 @@ from autumn_api.modules.processing.ingestion import (
     clean_text,
     extract_from_pdf,
     extract_from_url,
+    validate_url,
 )
 from autumn_api.modules.processing.models import Document, Job, Sentence, Summary
 from autumn_api.modules.processing.pipeline import (
@@ -36,6 +38,22 @@ from autumn_api.modules.processing.schemas import DocumentDetail, DocumentSummar
 router = APIRouter(tags=["processing"])
 
 model_lock = asyncio.Lock()
+_job_subscribers: set[asyncio.Queue[dict[str, Any]]] = set()
+
+
+def _broadcast_job_event(
+    *,
+    doc_id: int,
+    job_id: int,
+    job_status: str,
+    title: str | None = None,
+) -> None:
+    payload: dict[str, Any] = {"doc_id": doc_id, "job_id": job_id, "status": job_status}
+    if title is not None:
+        payload["title"] = title
+    for queue in list(_job_subscribers):
+        with contextlib.suppress(asyncio.QueueFull):
+            queue.put_nowait(payload)
 
 
 def _format_sse(event: str, data: dict[str, Any]) -> str:
@@ -124,55 +142,19 @@ async def summarize_document(
     settings = get_settings()
     initial_events: list[tuple[str, dict[str, Any]]] = []
 
-    if source_type == "pdf":
-        initial_events.append(("fetch_started", {"source_type": "pdf", "ref": source_ref}))
+    if source_type == "url":
         try:
-            extracted = await run_in_threadpool(
-                extract_from_pdf,
-                pdf_bytes or b"",
-                max_bytes=settings.max_pdf_bytes,
-            )
+            validate_url(url or "")
         except ValueError as exc:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
             ) from exc
-        initial_events.append(("fetch_done", {"source_type": "pdf", "ref": source_ref}))
-    elif source_type == "url":
-        initial_events.append(("fetch_started", {"source_type": "url", "ref": source_ref}))
-        try:
-            extracted = await extract_from_url(url or "")
-        except Exception as exc:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-                detail=f"Failed to fetch URL: {exc}",
-            ) from exc
-        initial_events.append(("fetch_done", {"source_type": "url", "ref": source_ref}))
-    else:
-        extracted = raw_text or ""
-
-    cleaned = clean_text(extracted, source_type=source_type)
-    if not cleaned:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="No usable text remained after cleaning.",
-        )
-
-    token_count = await run_in_threadpool(summarizer.count_tokens, cleaned)
-    initial_events.append(("cleaning data", {"token_count": token_count}))
-
-    if token_count > settings.max_input_tokens:
-        raise HTTPException(
-            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
-            detail=(
-                f"Input exceeds maximum of {settings.max_input_tokens} tokens (got {token_count})."
-            ),
-        )
 
     doc = Document(
         source_type=source_type,
         source_ref=source_ref,
-        cleaned_text=cleaned,
-        token_count=token_count,
+        cleaned_text="",
+        token_count=0,
     )
     db.add(doc)
     await db.flush()
@@ -185,6 +167,66 @@ async def summarize_document(
     await db.refresh(job)
     doc_id = doc.id
     job_id = job.id
+    _broadcast_job_event(doc_id=doc_id, job_id=job_id, job_status=initial_job_status)
+
+    async def _fail_job_and_raise(
+        status_code: int, detail: str, exc: Exception | None = None
+    ) -> None:
+        job_row = await db.get(Job, job_id)
+        if job_row is not None:
+            job_row.status = "failed"
+            job_row.error_msg = detail
+            job_row.finished_at = datetime.now(UTC)
+            await db.commit()
+            _broadcast_job_event(doc_id=doc_id, job_id=job_id, job_status="failed")
+        if exc is not None:
+            raise HTTPException(status_code=status_code, detail=detail) from exc
+        raise HTTPException(status_code=status_code, detail=detail)
+
+    if source_type == "pdf":
+        initial_events.append(("fetch_started", {"source_type": "pdf", "ref": source_ref}))
+        try:
+            extracted = await run_in_threadpool(
+                extract_from_pdf,
+                pdf_bytes or b"",
+                max_bytes=settings.max_pdf_bytes,
+            )
+        except ValueError as exc:
+            await _fail_job_and_raise(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc), exc)
+        initial_events.append(("fetch_done", {"source_type": "pdf", "ref": source_ref}))
+    elif source_type == "url":
+        initial_events.append(("fetch_started", {"source_type": "url", "ref": source_ref}))
+        try:
+            extracted = await extract_from_url(url or "")
+        except Exception as exc:
+            await _fail_job_and_raise(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                f"Failed to fetch URL: {exc}",
+                exc,
+            )
+        initial_events.append(("fetch_done", {"source_type": "url", "ref": source_ref}))
+    else:
+        extracted = raw_text or ""
+
+    cleaned = clean_text(extracted, source_type=source_type)
+    if not cleaned:
+        await _fail_job_and_raise(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "No usable text remained after cleaning.",
+        )
+
+    token_count = await run_in_threadpool(summarizer.count_tokens, cleaned)
+    initial_events.append(("cleaning data", {"token_count": token_count}))
+
+    if token_count > settings.max_input_tokens:
+        await _fail_job_and_raise(
+            status.HTTP_413_CONTENT_TOO_LARGE,
+            f"Input exceeds maximum of {settings.max_input_tokens} tokens (got {token_count}).",
+        )
+
+    doc.cleaned_text = cleaned
+    doc.token_count = token_count
+    await db.commit()
 
     async def _event_stream() -> AsyncGenerator[str, None]:
         for event_name, payload in initial_events:
@@ -202,6 +244,7 @@ async def summarize_document(
                 if job_row is not None and job_row.status != "running":
                     job_row.status = "running"
                     await db.commit()
+                    _broadcast_job_event(doc_id=doc_id, job_id=job_id, job_status="running")
 
                 yield _format_sse("starting Summarizing text", {"doc_id": doc_id})
 
@@ -252,6 +295,12 @@ async def summarize_document(
                     job_row.status = "completed"
                     job_row.finished_at = datetime.now(UTC)
                 await db.commit()
+                _broadcast_job_event(
+                    doc_id=doc_id,
+                    job_id=job_id,
+                    job_status="completed",
+                    title=_extract_topic_title(cleaned, final_summary),
+                )
 
                 yield _format_sse(
                     "summary results",
@@ -265,6 +314,7 @@ async def summarize_document(
                     job_row.error_msg = str(exc)
                     job_row.finished_at = datetime.now(UTC)
                     await db.commit()
+                    _broadcast_job_event(doc_id=doc_id, job_id=job_id, job_status="failed")
                 yield _format_sse("error", {"code": "PIPELINE_ERROR", "message": str(exc)})
 
     return StreamingResponse(_event_stream(), media_type="text/event-stream")
@@ -288,6 +338,26 @@ def _extract_topic_title(cleaned_text: str | None, summary_text: str | None) -> 
             words = first.split()[:4]
             return " ".join(words)[:60]
     return None
+
+
+@router.get("/jobs/events")
+async def stream_job_events(request: Request) -> StreamingResponse:
+    """Multiplexed SSE stream broadcasting job status changes across all documents."""
+    queue: asyncio.Queue[dict[str, Any]] = asyncio.Queue(maxsize=64)
+    _job_subscribers.add(queue)
+
+    async def _stream() -> AsyncGenerator[str, None]:
+        try:
+            while not await request.is_disconnected():
+                try:
+                    payload = await asyncio.wait_for(queue.get(), timeout=15.0)
+                    yield _format_sse("job_status", payload)
+                except TimeoutError:
+                    yield ": keep-alive\n\n"
+        finally:
+            _job_subscribers.discard(queue)
+
+    return StreamingResponse(_stream(), media_type="text/event-stream")
 
 
 @router.get("/documents")

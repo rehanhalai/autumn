@@ -10,7 +10,7 @@ interface MarkdownViewProps {
 
 function normalizeMarkdown(raw: string): string {
   return raw
-    .replace(/\s+---\s+/g, "\n\n---\n\n")
+    .replace(/(?<!\|)\s+---\s+(?!\|)/g, "\n\n---\n\n")
     .replace(/\s+(#{1,6}\s+)/g, "\n\n$1")
     .replace(/:\s+-\s+/g, ":\n\n- ")
 }

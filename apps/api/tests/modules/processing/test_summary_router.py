@@ -313,3 +313,40 @@ async def test_summary_long_document_persists_extracted_sentences(
         assert len(rows) > 0
         assert any(row.is_selected for row in rows)
         assert all(0.0 <= row.score <= 1.0 for row in rows)
+
+
+async def test_summary_creates_job_before_fetch_and_marks_failed_on_fetch_error(
+    db_override: async_sessionmaker[AsyncSession],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    app.dependency_overrides[get_summarizer] = lambda: FakeSummarizer()
+
+    async def _fail_fetch(url: str) -> str:
+        raise RuntimeError("Upstream 502")
+
+    monkeypatch.setattr(processing_router, "extract_from_url", _fail_fetch)
+
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            resp = await client.post(
+                "/api/summary",
+                json={"source_type": "url", "url": "https://example.com/broken"},
+            )
+            assert resp.status_code == 422
+
+            docs_resp = await client.get("/api/documents")
+            assert docs_resp.status_code == 200
+            docs = docs_resp.json()
+    finally:
+        app.dependency_overrides.clear()
+
+    assert len(docs) == 1
+    assert docs[0]["job_status"] == "failed"
+
+    async with db_override() as session:
+        job = (await session.scalars(select(Job))).one()
+        assert job.status == "failed"
+        assert job.error_msg is not None
+        assert "Upstream 502" in job.error_msg
+        assert job.finished_at is not None
