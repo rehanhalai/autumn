@@ -37,20 +37,21 @@ test("streams summary via POST /api/summary and displays resource + summary pane
   })
 
   await page.route("**/api/summary", async (route) => {
-    const sseBody = [
-      'event: cleaning data\ndata: {"token_count": 12}\n\n',
-      'event: starting Summarizing text\ndata: {"doc_id": 1}\n\n',
-      'event: Summarizing progression\ndata: {"completed": 1, "total": 1}\n\n',
-      'event: summary results\ndata: {"doc_id": 1, "summary": "Active recall strengthens long-term memory.", "token_count": 12}\n\n',
-    ].join("")
+    await route.fulfill({
+      status: 202,
+      contentType: "application/json",
+      body: JSON.stringify({ doc_id: 1, job_id: 1, status: "running" }),
+    })
+  })
 
+  await page.route("**/api/jobs/events", async (route) => {
     await route.fulfill({
       status: 200,
       headers: {
         "Content-Type": "text/event-stream",
         "Cache-Control": "no-cache",
       },
-      body: sseBody,
+      body: 'event: job_status\ndata: {"doc_id": 1, "job_id": 1, "status": "completed", "title": "Active Recall"}\n\n',
     })
   })
 

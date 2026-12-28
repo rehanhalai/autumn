@@ -28,6 +28,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           uv --directory apps/api sync --python 3.12 --frozen
+          uv --directory apps/api pip install yake
 
       - name: Lint
         run: pnpm lint
@@ -66,6 +67,7 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           uv --directory apps/api sync --python 3.12 --frozen
+          uv --directory apps/api pip install yake
 
       - name: Install Chromium headless shell
         run: pnpm --filter @autumn/web exec playwright install --with-deps chromium --only-shell
