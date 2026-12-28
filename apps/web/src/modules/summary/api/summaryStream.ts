@@ -178,6 +178,23 @@ export async function submitSummaryStream(
   }
 }
 
+export interface SubmitSummaryResponse {
+  doc_id: number
+  job_id: number
+  status: string
+}
+
+export async function submitSummary(
+  payload: SummarySubmitPayload,
+  signal?: AbortSignal
+): Promise<SubmitSummaryResponse> {
+  const response = await fetch(`${API_BASE}/summary`, buildRequestInit(payload, signal))
+  if (!response.ok) {
+    throw new Error(await parseErrorMessage(response))
+  }
+  return (await response.json()) as SubmitSummaryResponse
+}
+
 export async function listDocuments(): Promise<DocumentSummary[]> {
   const response = await fetch(`${API_BASE}/documents`)
   if (!response.ok) {

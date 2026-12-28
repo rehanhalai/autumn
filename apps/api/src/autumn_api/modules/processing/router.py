@@ -9,7 +9,7 @@ from typing import Annotated, Any, cast
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.datastructures import UploadFile
@@ -135,16 +135,15 @@ async def _parse_summary_input(
     )
 
 
-@router.post("/summary")
+@router.post("/summary", status_code=status.HTTP_202_ACCEPTED)
 async def summarize_document(
     request: Request,
     summarizer: Annotated[Summarizer, Depends(get_summarizer)],
     db: Annotated[AsyncSession, Depends(get_db)],
-) -> StreamingResponse:
-    """Ingest PDF/URL/RAW text, clean, extract/summarize with Qwen3, and stream SSE."""
+) -> JSONResponse:
+    """Ingest PDF/URL/RAW text, clean, enqueue Qwen3 summary, and broadcast via /jobs/events."""
     source_type, source_ref, pdf_bytes, url, raw_text = await _parse_summary_input(request)
     settings = get_settings()
-    initial_events: list[tuple[str, dict[str, Any]]] = []
 
     if source_type == "url":
         try:
@@ -182,13 +181,18 @@ async def summarize_document(
             job_row.error_msg = detail
             job_row.finished_at = datetime.now(UTC)
             await db.commit()
-            _broadcast_job_event(doc_id=doc_id, job_id=job_id, job_status="failed")
+            _broadcast_job_event(doc_id=doc_id, job_id=job_id, job_status="failed", message=detail)
         if exc is not None:
             raise HTTPException(status_code=status_code, detail=detail) from exc
         raise HTTPException(status_code=status_code, detail=detail)
 
     if source_type == "pdf":
-        initial_events.append(("fetch_started", {"source_type": "pdf", "ref": source_ref}))
+        _broadcast_job_event(
+            doc_id=doc_id,
+            job_id=job_id,
+            job_status=initial_job_status,
+            message="Fetching PDF...",
+        )
         try:
             extracted = await run_in_threadpool(
                 extract_from_pdf,
@@ -197,9 +201,13 @@ async def summarize_document(
             )
         except ValueError as exc:
             await _fail_job_and_raise(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc), exc)
-        initial_events.append(("fetch_done", {"source_type": "pdf", "ref": source_ref}))
     elif source_type == "url":
-        initial_events.append(("fetch_started", {"source_type": "url", "ref": source_ref}))
+        _broadcast_job_event(
+            doc_id=doc_id,
+            job_id=job_id,
+            job_status=initial_job_status,
+            message="Fetching URL...",
+        )
         try:
             extracted = await extract_from_url(url or "")
         except Exception as exc:
@@ -208,7 +216,6 @@ async def summarize_document(
                 f"Failed to fetch URL: {exc}",
                 exc,
             )
-        initial_events.append(("fetch_done", {"source_type": "url", "ref": source_ref}))
     else:
         extracted = raw_text or ""
 
@@ -220,7 +227,6 @@ async def summarize_document(
         )
 
     token_count = await run_in_threadpool(summarizer.count_tokens, cleaned)
-    initial_events.append(("cleaning data", {"token_count": token_count}))
 
     if token_count > settings.max_input_tokens:
         await _fail_job_and_raise(
@@ -232,7 +238,6 @@ async def summarize_document(
     doc.token_count = token_count
     await db.commit()
 
-    stream_queue: asyncio.Queue[tuple[str, dict[str, Any]] | None] = asyncio.Queue()
     task_session_factory = async_sessionmaker(
         bind=db.bind,
         class_=AsyncSession,
@@ -242,8 +247,11 @@ async def summarize_document(
     async def _run_job() -> None:
         async with task_session_factory() as task_db:
             if model_lock.locked():
-                stream_queue.put_nowait(
-                    ("queued", {"doc_id": doc_id, "message": "Queued behind another job..."})
+                _broadcast_job_event(
+                    doc_id=doc_id,
+                    job_id=job_id,
+                    job_status="queued",
+                    message="Queued behind another job...",
                 )
 
             async with model_lock:
@@ -252,9 +260,7 @@ async def summarize_document(
                     if job_row is not None and job_row.status != "running":
                         job_row.status = "running"
                         await task_db.commit()
-                        _broadcast_job_event(doc_id=doc_id, job_id=job_id, job_status="running")
 
-                    stream_queue.put_nowait(("starting Summarizing text", {"doc_id": doc_id}))
                     _broadcast_job_event(
                         doc_id=doc_id,
                         job_id=job_id,
@@ -285,7 +291,6 @@ async def summarize_document(
                         progress = await progress_queue.get()
                         if progress is None:
                             break
-                        stream_queue.put_nowait(("Summarizing progression", progress))
                         completed_chunks = progress.get("completed", 0)
                         total_chunks = progress.get("total", 0)
                         msg = (
@@ -328,17 +333,6 @@ async def summarize_document(
                         job_status="completed",
                         title=_extract_topic_title(cleaned, final_summary),
                     )
-
-                    stream_queue.put_nowait(
-                        (
-                            "summary results",
-                            {
-                                "doc_id": doc_id,
-                                "summary": final_summary,
-                                "token_count": token_count,
-                            },
-                        )
-                    )
                 except Exception as exc:
                     await task_db.rollback()
                     job_row = await task_db.get(Job, job_id)
@@ -347,29 +341,21 @@ async def summarize_document(
                         job_row.error_msg = str(exc)
                         job_row.finished_at = datetime.now(UTC)
                         await task_db.commit()
-                        _broadcast_job_event(doc_id=doc_id, job_id=job_id, job_status="failed")
-                    stream_queue.put_nowait(
-                        ("error", {"code": "PIPELINE_ERROR", "message": str(exc)})
+                    _broadcast_job_event(
+                        doc_id=doc_id,
+                        job_id=job_id,
+                        job_status="failed",
+                        message=str(exc),
                     )
-                finally:
-                    stream_queue.put_nowait(None)
 
     task = asyncio.create_task(_run_job())
     _background_tasks.add(task)
     task.add_done_callback(_background_tasks.discard)
 
-    async def _event_stream() -> AsyncGenerator[str, None]:
-        for event_name, payload in initial_events:
-            yield _format_sse(event_name, payload)
-
-        while True:
-            item = await stream_queue.get()
-            if item is None:
-                break
-            event_name, payload = item
-            yield _format_sse(event_name, payload)
-
-    return StreamingResponse(_event_stream(), media_type="text/event-stream")
+    return JSONResponse(
+        status_code=status.HTTP_202_ACCEPTED,
+        content={"doc_id": doc_id, "job_id": job_id, "status": initial_job_status},
+    )
 
 
 def _extract_topic_title(cleaned_text: str | None, summary_text: str | None) -> str | None:

@@ -12,7 +12,7 @@ from autumn_api.core.config import get_settings
 from autumn_api.core.database import create_engine, get_db, init_db
 from autumn_api.main import app
 from autumn_api.modules.processing.models import Job, Summary
-from tests.modules.processing.test_summary_router import _parse_sse
+from tests.modules.processing.test_summary_router import _wait_for_terminal_job
 
 
 async def test_summary_real_models_smoke() -> None:
@@ -50,19 +50,15 @@ async def test_summary_real_models_smoke() -> None:
                 "/api/summary",
                 json={"source_type": "raw", "text": sample_text},
             )
-        assert resp.status_code == 200
-        events = _parse_sse(resp.text)
-        event_names = [name for name, _ in events]
-        assert "summary results" in event_names
-        assert event_names[-1] == "summary results"
-
-        summary_text = str(dict(events)["summary results"]["summary"])
-        assert len(summary_text) > 10
+        assert resp.status_code == 202
+        body = resp.json()
+        job = await _wait_for_terminal_job(session_factory, body["job_id"], timeout_steps=3000)
+        assert job.status == "completed"
 
         async with session_factory() as session:
             summary_row = (await session.scalars(select(Summary))).one()
             job_row = (await session.scalars(select(Job))).one()
-            assert summary_row.content == summary_text
+            assert len(summary_row.content) > 10
             assert job_row.status == "completed"
     finally:
         app.dependency_overrides.pop(get_db, None)

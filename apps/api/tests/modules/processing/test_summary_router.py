@@ -1,8 +1,7 @@
-"""API tests for POST /api/summary SSE stream, concurrency lock, token cap, and persistence."""
+"""API tests for POST /api/summary (202 JSON), background queueing, token cap, and persistence."""
 
 import asyncio
 import importlib
-import json
 from collections.abc import AsyncGenerator, Callable
 
 import fitz
@@ -41,22 +40,6 @@ class FakeSummarizer:
         return "Concise mock summary."
 
 
-def _parse_sse(raw_body: str) -> list[tuple[str, dict[str, object]]]:
-    events: list[tuple[str, dict[str, object]]] = []
-    for block in raw_body.strip().split("\n\n"):
-        if not block.strip():
-            continue
-        event_name = ""
-        data_line = "{}"
-        for line in block.splitlines():
-            if line.startswith("event:"):
-                event_name = line[len("event:") :].strip()
-            elif line.startswith("data:"):
-                data_line = line[len("data:") :].strip()
-        events.append((event_name, json.loads(data_line)))
-    return events
-
-
 def _make_pdf_bytes(text_content: str) -> bytes:
     doc = fitz.open()
     page = doc.new_page()
@@ -64,6 +47,32 @@ def _make_pdf_bytes(text_content: str) -> bytes:
     data = doc.tobytes()
     doc.close()
     return data
+
+
+async def _wait_for_terminal_job(
+    session_factory: async_sessionmaker[AsyncSession],
+    job_id: int,
+    *,
+    timeout_steps: int = 250,
+) -> Job:
+    pending = list(processing_router._background_tasks)
+    if pending:
+        await asyncio.wait_for(
+            asyncio.gather(*pending, return_exceptions=True),
+            timeout=max(5.0, timeout_steps * 0.02),
+        )
+    async with session_factory() as session:
+        job = await session.get(Job, job_id)
+        if job is not None and job.status in {"completed", "failed"}:
+            return job
+    raise AssertionError(f"Job {job_id} did not reach a terminal status in time.")
+
+
+def _drain_events(queue: asyncio.Queue[dict[str, object]]) -> list[dict[str, object]]:
+    events: list[dict[str, object]] = []
+    while not queue.empty():
+        events.append(queue.get_nowait())
+    return events
 
 
 @pytest.fixture
@@ -89,10 +98,12 @@ async def db_override() -> AsyncGenerator[async_sessionmaker[AsyncSession], None
         await test_engine.dispose()
 
 
-async def test_summary_raw_streams_sse_and_persists_all_tables(
+async def test_summary_raw_returns_202_persists_all_tables_and_broadcasts_events(
     db_override: async_sessionmaker[AsyncSession],
 ) -> None:
     app.dependency_overrides[get_summarizer] = lambda: FakeSummarizer()
+    sub_queue: asyncio.Queue[dict[str, object]] = asyncio.Queue(maxsize=64)
+    processing_router._job_subscribers.add(sub_queue)
 
     try:
         transport = httpx.ASGITransport(app=app)
@@ -101,42 +112,38 @@ async def test_summary_raw_streams_sse_and_persists_all_tables(
                 "/api/summary",
                 json={"source_type": "raw", "text": "Active recall improves memory retention."},
             )
-            assert resp.status_code == 200
-            assert resp.headers["content-type"].startswith("text/event-stream")
-            events = _parse_sse(resp.text)
+            assert resp.status_code == 202
+            body = resp.json()
+            assert body["status"] == "running"
+            job = await _wait_for_terminal_job(db_override, body["job_id"])
     finally:
+        processing_router._job_subscribers.discard(sub_queue)
         app.dependency_overrides.clear()
 
-    names = [name for name, _ in events]
-    assert names == [
-        "cleaning data",
-        "starting Summarizing text",
-        "Summarizing progression",
-        "summary results",
-    ]
-    summary_payload = dict(events)["summary results"]
-    assert summary_payload["summary"] == "Concise mock summary."
+    assert job.status == "completed"
+    assert job.finished_at is not None
+
+    events = _drain_events(sub_queue)
+    statuses = [e.get("status") for e in events]
+    assert "running" in statuses
+    assert "completed" in statuses
+    assert any(e.get("message") for e in events if e.get("status") == "running")
 
     async with db_override() as session:
         docs = (await session.scalars(select(Document))).all()
         summaries = (await session.scalars(select(Summary))).all()
-        jobs = (await session.scalars(select(Job))).all()
-
         assert len(docs) == 1
         assert docs[0].source_type == "raw"
         assert len(summaries) == 1
         assert summaries[0].content == "Concise mock summary."
-        assert len(jobs) == 1
-        assert jobs[0].status == "completed"
-        assert jobs[0].finished_at is not None
 
 
-async def test_summary_pdf_emits_fetch_events_and_persists_pdf_source_type(
+async def test_summary_pdf_persists_pdf_source_type(
     db_override: async_sessionmaker[AsyncSession],
 ) -> None:
     app.dependency_overrides[get_summarizer] = lambda: FakeSummarizer()
-
     pdf_bytes = _make_pdf_bytes("PDF research paper content about memory.")
+
     try:
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
@@ -144,23 +151,19 @@ async def test_summary_pdf_emits_fetch_events_and_persists_pdf_source_type(
                 "/api/summary",
                 files={"file": ("paper.pdf", pdf_bytes, "application/pdf")},
             )
-            assert resp.status_code == 200
-            events = _parse_sse(resp.text)
+            assert resp.status_code == 202
+            job = await _wait_for_terminal_job(db_override, resp.json()["job_id"])
     finally:
         app.dependency_overrides.clear()
 
-    names = [name for name, _ in events]
-    assert names[0] == "fetch_started"
-    assert names[1] == "fetch_done"
-    assert names[-1] == "summary results"
-
+    assert job.status == "completed"
     async with db_override() as session:
         doc = (await session.scalars(select(Document))).one()
         assert doc.source_type == "pdf"
         assert doc.source_ref == "paper.pdf"
 
 
-async def test_summary_url_emits_fetch_events_and_persists_url_source_type(
+async def test_summary_url_persists_url_source_type(
     monkeypatch: pytest.MonkeyPatch,
     db_override: async_sessionmaker[AsyncSession],
 ) -> None:
@@ -177,15 +180,12 @@ async def test_summary_url_emits_fetch_events_and_persists_url_source_type(
                 "/api/summary",
                 json={"source_type": "url", "url": "https://example.com/article"},
             )
-            assert resp.status_code == 200
-            events = _parse_sse(resp.text)
+            assert resp.status_code == 202
+            job = await _wait_for_terminal_job(db_override, resp.json()["job_id"])
     finally:
         app.dependency_overrides.clear()
 
-    names = [name for name, _ in events]
-    assert names[:3] == ["fetch_started", "fetch_done", "cleaning data"]
-    assert names[-1] == "summary results"
-
+    assert job.status == "completed"
     async with db_override() as session:
         doc = (await session.scalars(select(Document))).one()
         assert doc.source_type == "url"
@@ -196,8 +196,8 @@ async def test_summary_rejects_over_25000_tokens_with_413(
     db_override: async_sessionmaker[AsyncSession],
 ) -> None:
     app.dependency_overrides[get_summarizer] = lambda: FakeSummarizer()
-
     oversized = " ".join(["word"] * 25_001)
+
     try:
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
@@ -215,38 +215,43 @@ async def test_summary_queues_when_model_lock_occupied(
     db_override: async_sessionmaker[AsyncSession],
 ) -> None:
     app.dependency_overrides[get_summarizer] = lambda: FakeSummarizer()
+    sub_queue: asyncio.Queue[dict[str, object]] = asyncio.Queue(maxsize=64)
+    processing_router._job_subscribers.add(sub_queue)
 
     lock: asyncio.Lock = processing_router.model_lock
     await lock.acquire()
     try:
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
-
-            async def _release_soon() -> None:
-                await asyncio.sleep(0.05)
-                if lock.locked():
-                    lock.release()
-
-            releaser = asyncio.create_task(_release_soon())
             resp = await client.post(
                 "/api/summary",
                 json={"source_type": "raw", "text": "Concurrent request."},
             )
-            await releaser
+            assert resp.status_code == 202
+            body = resp.json()
+            assert body["status"] == "queued"
+
+            await asyncio.sleep(0.05)
+            lock.release()
+            job = await _wait_for_terminal_job(db_override, body["job_id"])
     finally:
+        processing_router._job_subscribers.discard(sub_queue)
         if lock.locked():
             lock.release()
         app.dependency_overrides.clear()
 
-    assert resp.status_code == 200
-    assert "event: queued" in resp.text
-    assert "event: summary results" in resp.text
+    assert job.status == "completed"
+    statuses = [e.get("status") for e in _drain_events(sub_queue)]
+    assert "queued" in statuses
+    assert "completed" in statuses
 
 
-async def test_summary_emits_error_event_and_marks_job_failed_on_midstream_failure(
+async def test_summary_marks_job_failed_and_broadcasts_error_on_background_failure(
     db_override: async_sessionmaker[AsyncSession],
 ) -> None:
     app.dependency_overrides[get_summarizer] = lambda: FakeSummarizer(fail=True)
+    sub_queue: asyncio.Queue[dict[str, object]] = asyncio.Queue(maxsize=64)
+    processing_router._job_subscribers.add(sub_queue)
 
     try:
         transport = httpx.ASGITransport(app=app)
@@ -255,20 +260,22 @@ async def test_summary_emits_error_event_and_marks_job_failed_on_midstream_failu
                 "/api/summary",
                 json={"source_type": "raw", "text": "Text that triggers model error."},
             )
-            assert resp.status_code == 200
-            events = _parse_sse(resp.text)
+            assert resp.status_code == 202
+            job = await _wait_for_terminal_job(db_override, resp.json()["job_id"])
     finally:
+        processing_router._job_subscribers.discard(sub_queue)
         app.dependency_overrides.clear()
 
-    assert events[-1][0] == "error"
-    assert "code" in events[-1][1]
-    assert "Model inference failed" in str(events[-1][1]["message"])
+    assert job.status == "failed"
+    assert job.error_msg is not None
+    assert "Model inference failed" in job.error_msg
+    assert job.finished_at is not None
 
-    async with db_override() as session:
-        job = (await session.scalars(select(Job))).one()
-        assert job.status == "failed"
-        assert job.error_msg is not None
-        assert job.finished_at is not None
+    events = _drain_events(sub_queue)
+    assert any(
+        e.get("status") == "failed" and "Model inference failed" in str(e.get("message", ""))
+        for e in events
+    )
 
 
 async def test_summary_long_document_persists_extracted_sentences(
@@ -296,18 +303,19 @@ async def test_summary_long_document_persists_extracted_sentences(
                 "/api/summary",
                 json={"source_type": "raw", "text": long_text},
             )
-            assert resp.status_code == 200
-            events = _parse_sse(resp.text)
+            assert resp.status_code == 202
+            body = resp.json()
+            job = await _wait_for_terminal_job(db_override, body["job_id"])
     finally:
         app.dependency_overrides.clear()
 
-    summary_payload = dict(events)["summary results"]
-    doc_id = summary_payload["doc_id"]
-
+    assert job.status == "completed"
     async with db_override() as session:
         rows = (
             await session.scalars(
-                select(Sentence).where(Sentence.doc_id == doc_id).order_by(Sentence.sentence_index)
+                select(Sentence)
+                .where(Sentence.doc_id == body["doc_id"])
+                .order_by(Sentence.sentence_index)
             )
         ).all()
         assert len(rows) > 0
@@ -350,47 +358,3 @@ async def test_summary_creates_job_before_fetch_and_marks_failed_on_fetch_error(
         assert job.error_msg is not None
         assert "Upstream 502" in job.error_msg
         assert job.finished_at is not None
-
-
-async def test_summary_completes_after_client_disconnect_and_broadcasts_progress(
-    db_override: async_sessionmaker[AsyncSession],
-) -> None:
-    app.dependency_overrides[get_summarizer] = lambda: FakeSummarizer()
-
-    sub_queue: asyncio.Queue[dict[str, object]] = asyncio.Queue(maxsize=64)
-    processing_router._job_subscribers.add(sub_queue)
-    try:
-        transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
-            async with client.stream(
-                "POST",
-                "/api/summary",
-                json={"source_type": "raw", "text": "Detached background job test text."},
-            ) as resp:
-                assert resp.status_code == 200
-                # Disconnect after reading only the first event.
-                async for _ in resp.aiter_lines():
-                    break
-
-            for _ in range(50):
-                await asyncio.sleep(0.02)
-                async with db_override() as session:
-                    job = (await session.scalars(select(Job))).first()
-                    if job is not None and job.status == "completed":
-                        break
-    finally:
-        processing_router._job_subscribers.discard(sub_queue)
-        app.dependency_overrides.clear()
-
-    async with db_override() as session:
-        job = (await session.scalars(select(Job))).one()
-        summary = (await session.scalars(select(Summary))).one()
-        assert job.status == "completed"
-        assert summary.content == "Concise mock summary."
-
-    events: list[dict[str, object]] = []
-    while not sub_queue.empty():
-        events.append(sub_queue.get_nowait())
-    statuses = [e.get("status") for e in events]
-    assert "completed" in statuses
-    assert any(e.get("message") for e in events if e.get("status") == "running")

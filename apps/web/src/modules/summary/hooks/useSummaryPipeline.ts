@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
-import { getDocument, submitSummaryStream } from "@/modules/summary/api/summaryStream"
+import { getDocument, submitSummary } from "@/modules/summary/api/summaryStream"
 import type {
   PipelineStatus,
   ProgressEventItem,
@@ -146,7 +146,7 @@ export function useSummaryPipeline(options: UseSummaryPipelineOptions = {}) {
 
   const submit = useCallback(
     async (payload: SummarySubmitPayload) => {
-      selectionTokenRef.current += 1
+      const token = ++selectionTokenRef.current
       abortRef.current?.abort()
       const controller = new AbortController()
       abortRef.current = controller
@@ -169,64 +169,38 @@ export function useSummaryPipeline(options: UseSummaryPipelineOptions = {}) {
       setErrorMessage(null)
       setActiveDocId(null)
 
-      let failed = false
-
       try {
-        await submitSummaryStream(
-          payload,
-          {
-            onProgress: (message) => {
-              setProgressEvents((prev) => {
-                const last = prev[prev.length - 1]
-                if (last?.message === message) {
-                  return prev
-                }
-                const nextPercent = estimateProgressPercent(message, last?.percent ?? 15)
-                return [
-                  ...prev,
-                  {
-                    id: `${Date.now()}-${prev.length}`,
-                    timestamp: formatTimestamp(),
-                    message,
-                    percent: nextPercent,
-                  },
-                ]
-              })
-            },
-            onResourceReady: (docId, count) => {
-              setActiveDocId(docId)
-              if (count > 0) {
-                setTokenCount(count)
-              }
-              onIndexed?.()
-              void getDocument(docId)
-                .then((doc) => {
-                  if (!controller.signal.aborted && doc.cleaned_text) {
-                    setResourceText(doc.cleaned_text)
-                  }
-                })
-                .catch(() => {
-                  // Keep preview text if detail fetch fails mid-stream.
-                })
-            },
-            onResult: ({ docId, summary, tokenCount: resultTokens }) => {
-              setActiveDocId(docId)
-              setSummaryText(summary)
-              setTokenCount(resultTokens)
+        const created = await submitSummary(payload, controller.signal)
+        if (controller.signal.aborted || selectionTokenRef.current !== token) {
+          return
+        }
+        setActiveDocId(created.doc_id)
+        appendProgress(
+          created.status === "queued" ? "Queued behind another job..." : "Summarizing..."
+        )
+        onIndexed?.()
+        void getDocument(created.doc_id)
+          .then((doc) => {
+            if (selectionTokenRef.current !== token) {
+              return
+            }
+            if (doc.cleaned_text) {
+              setResourceText(doc.cleaned_text)
+            }
+            setTokenCount(doc.token_count)
+            if (doc.summary !== null) {
+              setSummaryText(doc.summary)
               setDurationSeconds(Number(((Date.now() - startedAt) / 1000).toFixed(1)))
+              setProgressEvents([])
               setStatus("done")
               onIndexed?.()
-            },
-            onError: (message) => {
-              failed = true
-              setErrorMessage(message)
-              setStatus("error")
-            },
-          },
-          controller.signal
-        )
+            }
+          })
+          .catch(() => {
+            // Keep preview text if detail fetch fails while job is running.
+          })
       } catch (err) {
-        if (controller.signal.aborted || failed) {
+        if (controller.signal.aborted || selectionTokenRef.current !== token) {
           return
         }
         const message = err instanceof Error ? err.message : "Failed to summarize input."
@@ -234,7 +208,7 @@ export function useSummaryPipeline(options: UseSummaryPipelineOptions = {}) {
         setStatus("error")
       }
     },
-    [onIndexed]
+    [appendProgress, onIndexed]
   )
 
   const selectDocument = useCallback(
