@@ -80,8 +80,23 @@ def _resolve_onnx_model_path(model_dir: Path) -> Path:
     )
 
 
+def _select_onnx_providers(ort: Any) -> list[str]:
+    """Prefer GPU execution providers when available, always falling back to CPU."""
+    available = (
+        set(ort.get_available_providers()) if hasattr(ort, "get_available_providers") else set()
+    )
+    preferred = [
+        "CUDAExecutionProvider",
+        "ROCmExecutionProvider",
+        "CoreMLExecutionProvider",
+    ]
+    selected = [provider for provider in preferred if provider in available]
+    selected.append("CPUExecutionProvider")
+    return selected
+
+
 class LocalQwenSummarizer:
-    """CPU-only ONNX causal LM summarizer using Qwen3-0.6B-Instruct."""
+    """ONNX causal LM summarizer using Qwen3-0.6B-Instruct with CPU fallback."""
 
     def __init__(self, model_dir: Path | None = None) -> None:
         self._np, ort, tok = _import_onnx_deps()
@@ -89,7 +104,7 @@ class LocalQwenSummarizer:
         self._tokenizer: Any = tok.Tokenizer.from_file(str(resolved_dir / "tokenizer.json"))
         self._session: Any = ort.InferenceSession(
             str(_resolve_onnx_model_path(resolved_dir)),
-            providers=["CPUExecutionProvider"],
+            providers=_select_onnx_providers(ort),
         )
         self._input_names: set[str] = {inp.name for inp in self._session.get_inputs()}
         self._output_names: list[str] = [out.name for out in self._session.get_outputs()]

@@ -24,6 +24,13 @@ local-ai = [
     "tokenizers>=0.20.0",
     "yake>=0.4.8",
 ]
+local-ai-gpu = [
+    "huggingface-hub>=0.26.0",
+    "numpy>=1.26.0",
+    "onnxruntime-gpu>=1.20.0",
+    "tokenizers>=0.20.0",
+    "yake>=0.4.8",
+]
 
 [dependency-groups]
 dev = [

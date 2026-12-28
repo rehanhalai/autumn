@@ -5,6 +5,7 @@
   "description": "Autumn — Local-first reading companion grounded in the testing effect",
   "packageManager": "pnpm@11.11.0",
   "scripts": {
+    "setup": "bash scripts/setup.sh",
     "dev": "concurrently --names api,web --prefix-colors cyan,magenta \"pnpm dev:api\" \"pnpm dev:web\"",
     "dev:api": "uv --directory apps/api run uvicorn autumn_api.main:app --reload --port 8000",
     "dev:web": "pnpm --filter @autumn/web dev",
