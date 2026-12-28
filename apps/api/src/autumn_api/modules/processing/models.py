@@ -18,6 +18,9 @@ class Document(Base):
     __tablename__ = "documents"
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    content_hash: Mapped[str | None] = mapped_column(
+        String(64), nullable=True, index=True, unique=True
+    )
     source_type: Mapped[str] = mapped_column(String(16), nullable=False)
     source_ref: Mapped[str | None] = mapped_column(Text, nullable=True)
     cleaned_text: Mapped[str] = mapped_column(Text, nullable=False)

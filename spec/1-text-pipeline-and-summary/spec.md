@@ -1,41 +1,42 @@
 # Feature 1: Text Pipeline & Summary
 
 ## Goal
-Turn raw pasted text into a concise, readable summary where every summary point links back to its exact source sentence—building trust and feeding downstream features.
+Ingest text from PDF, URL, or raw input, clean it, deduplicate via `content_hash`, and generate an extractive + abstractive Markdown summary using TF-IDF/Centroid/TextRank/DPP and `Qwen3-0.6B-Instruct` with live app-wide SSE progress updates.
 
-## API Contract (`POST /api/process`)
-- **Request:**
-  ```json
-  {
-    "text": "Raw pasted article or chapter..."
-  }
-  ```
-- **Response (Feature 1 fields of `processed_doc`):**
-  ```json
-  {
-    "sentences": [
-      { "id": 0, "text": "...", "score": 0.85 }
-    ],
-    "summary": [
-      { "text": "...", "source_ids": [4, 5] }
-    ]
-  }
-  ```
+## API Contract
+- **`POST /api/summary`:** Accepts `PDF`, `URL`, or `RAW` text input.
+  - Computes a SHA-256 `content_hash` from the source type and input (`pdf` raw bytes, `url` trimmed URL, or `raw` trimmed text).
+  - **Found & completed:** Returns `200 OK` JSON `{ doc_id, job_id, status: "completed" }`.
+  - **Found & queued/running:** Returns `202 Accepted` JSON `{ doc_id, job_id, status }` without starting a duplicate job.
+  - **Not found (or previous job failed):** Creates/reuses the document, creates a new job, starts a detached background task, and returns `202 Accepted` JSON `{ doc_id, job_id, status }`.
+- **Input Limit:** Maximum **25,000 tokens** (checked after cleaning). Returns `413 Payload Too Large` if exceeded.
+- **`GET /api/jobs/events`:** Single app-wide Server-Sent Events (SSE) stream broadcasting all job updates (`queued`, `running` with progress, `completed` with title, `failed` with error message).
 
-## Backend Pipeline & Why Each Step Exists
-1. **Segmentation (`S0, S1, ...`):**
-   - *What:* Clean whitespace and split raw text into indexed sentences.
-   - *Why:* Gives every sentence a stable ID so summary links and flashcards can point back to exact source locations.
-2. **Sentence Scoring (Centroid + TextRank + MMR):**
-   - *What:* Vectorize sentences with ONNX `all-MiniLM-L6-v2`, score and rank them using Centroid and TextRank, then select diverse top sentences with MMR.
-   - *Why:* Fast on CPU, avoids redundant sentences, keeps each summarization chunk within `distilbart-cnn-6-6` token limits (~900 tokens per chunk, up to ~1,800 tokens total for long texts), and identifies high-value sentences for Feature 2 (Cloze Cards).
-3. **Chunked Summary Generation (ONNX `distilbart-cnn-6-6`):**
-   - *What:* For short texts, summarize the selected sentences in one pass; for longer texts, split selected sentences into ~900-token chunks, summarize each chunk with local ONNX `distilbart-cnn-6-6` (`min_new_tokens=60`, `max_new_tokens=200`, `no_repeat_ngram_size=3`), and combine the summaries.
-   - *Why:* Turns disjointed key points into a smooth, multi-topic overview without truncating long documents.
-4. **Source Linking:**
-   - *What:* Embed each summary sentence with ONNX `all-MiniLM-L6-v2` and match it to the closest original sentence(s) via cosine similarity.
-   - *Why:* Prevents blind trust in AI output—users can verify any claim in one click.
+## Backend Pipeline
+1. **Extraction & Fetching:**
+   - **URL:** Fetch HTML and extract main content with `trafilatura` (or Wikipedia/MediaWiki API), keeping headings (`#`, `##`).
+   - **PDF:** Extract text page by page with `PyMuPDF` (`fitz`).
+   - **RAW:** Passed directly to cleaning.
+2. **Cleaning:** Format-specific and general cleanup (drop boilerplate sections, navigation/scripts, normalize whitespace, preserve structure).
+3. **Token Check (`count > 500?`):**
+   - Reject if `> 25,000` tokens.
+   - If `<= 500` tokens: skip extractive selection and pass cleaned text directly to `Qwen3-0.6B-Instruct`.
+   - If `> 500` tokens: split sentences, compute TF-IDF vectors, score with Centroid + TextRank, select diverse subset with DPP, and restore reading order.
+4. **Abstractive Summarization (`Qwen3-0.6B-Instruct`) & Storage:**
+   - Runs in a detached `asyncio.Task` so client disconnects do not cancel active jobs.
+   - Produces a Markdown-formatted summary and stores `documents`, `sentences`, `summaries`, and `jobs` in SQLite.
+   - Automatically selects ONNX execution provider: `CUDAExecutionProvider` -> `ROCmExecutionProvider` -> `CoreMLExecutionProvider` -> `CPUExecutionProvider`.
 
-## Frontend (React)
-- **Split-pane view:** Summary on the left with clickable `[S4]` source badges; original text on the right.
-- Clicking a badge scrolls to and highlights the corresponding sentence in the original text.
+## Database Schema (SQLite)
+- **`documents`**: `id` (PK), `content_hash` (UNIQUE, nullable), `source_type` (`pdf` | `url` | `raw`), `source_ref` (nullable), `cleaned_text`, `token_count`, `created_at`, `updated_at`
+- **`sentences`**: `id` (PK), `doc_id` (FK), `sentence_index`, `text`, `score`, `is_selected`, `created_at`
+- **`summaries`**: `id` (PK), `doc_id` (FK), `content`, `created_at`, `updated_at`
+- **`jobs`**: `id` (PK), `doc_id` (FK), `status` (`queued` | `running` | `completed` | `failed`), `error_msg` (nullable), `finished_at`, `created_at`, `updated_at`
+
+## Frontend (`apps/web/src/modules/summary/`)
+- `api/summaryStream.ts` — `submitSummary()` JSON `POST` to `/api/summary`.
+- `hooks/useSummaryPipeline.ts` — Manages pipeline state, ignores stale document responses, and subscribes to `EventSource("/api/jobs/events")` while processing.
+- `components/` — Split-pane workspace (Markdown resource preview + Markdown summary, no token count, skeleton loading for sidebar titles and resources, stacked progress indicator, mobile scroll layout).
+
+## Setup
+- Run `pnpm setup` (`scripts/setup.sh`) to install Node/Python dependencies, detect GPU vs CPU (`local-ai-gpu` or `local-ai`), and download missing models.

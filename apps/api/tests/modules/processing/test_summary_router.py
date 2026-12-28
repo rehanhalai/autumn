@@ -358,3 +358,107 @@ async def test_summary_creates_job_before_fetch_and_marks_failed_on_fetch_error(
         assert job.error_msg is not None
         assert "Upstream 502" in job.error_msg
         assert job.finished_at is not None
+
+
+async def test_summary_deduplicates_completed_raw_text(
+    db_override: async_sessionmaker[AsyncSession],
+) -> None:
+    app.dependency_overrides[get_summarizer] = lambda: FakeSummarizer()
+    text = "Spaced repetition strengthens long term memory retention."
+
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            first = await client.post("/api/summary", json={"source_type": "raw", "text": text})
+            assert first.status_code == 202
+            first_body = first.json()
+            job = await _wait_for_terminal_job(db_override, first_body["job_id"])
+            assert job.status == "completed"
+
+            second = await client.post(
+                "/api/summary", json={"source_type": "raw", "text": f"  {text}  "}
+            )
+            assert second.status_code in (200, 202)
+            second_body = second.json()
+    finally:
+        app.dependency_overrides.clear()
+
+    assert second_body["doc_id"] == first_body["doc_id"]
+    assert second_body["job_id"] == first_body["job_id"]
+    assert second_body["status"] == "completed"
+
+    async with db_override() as session:
+        docs = (await session.scalars(select(Document))).all()
+        assert len(docs) == 1
+
+
+async def test_summary_deduplicates_while_job_is_running(
+    db_override: async_sessionmaker[AsyncSession],
+) -> None:
+    class _SlowFakeSummarizer(FakeSummarizer):
+        def __init__(self) -> None:
+            super().__init__()
+            self.started = asyncio.Event()
+
+        def summarize(
+            self,
+            text: str,
+            *,
+            on_progress: Callable[[dict[str, int]], None] | None = None,
+        ) -> str:
+            import time
+
+            self.started.set()
+            time.sleep(0.15)
+            return super().summarize(text, on_progress=on_progress)
+
+    app.dependency_overrides[get_summarizer] = _SlowFakeSummarizer
+    text = "Retrieval practice improves delayed recall."
+
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            first = await client.post("/api/summary", json={"source_type": "raw", "text": text})
+            assert first.status_code == 202
+            first_body = first.json()
+
+            second = await client.post("/api/summary", json={"source_type": "raw", "text": text})
+            assert second.status_code in (200, 202)
+            second_body = second.json()
+
+            await _wait_for_terminal_job(db_override, first_body["job_id"])
+    finally:
+        app.dependency_overrides.clear()
+
+    assert second_body["doc_id"] == first_body["doc_id"]
+    assert second_body["job_id"] == first_body["job_id"]
+
+    async with db_override() as session:
+        docs = (await session.scalars(select(Document))).all()
+        assert len(docs) == 1
+
+
+async def test_summary_retries_when_previous_job_failed(
+    db_override: async_sessionmaker[AsyncSession],
+) -> None:
+    text = "Retryable summary input text."
+
+    app.dependency_overrides[get_summarizer] = lambda: FakeSummarizer(fail=True)
+    try:
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
+            first = await client.post("/api/summary", json={"source_type": "raw", "text": text})
+            assert first.status_code == 202
+            first_job = await _wait_for_terminal_job(db_override, first.json()["job_id"])
+            assert first_job.status == "failed"
+
+            app.dependency_overrides[get_summarizer] = lambda: FakeSummarizer(fail=False)
+            second = await client.post("/api/summary", json={"source_type": "raw", "text": text})
+            assert second.status_code == 202
+            second_body = second.json()
+            second_job = await _wait_for_terminal_job(db_override, second_body["job_id"])
+    finally:
+        app.dependency_overrides.clear()
+
+    assert second_job.status == "completed"
+    assert second_body["job_id"] != first_job.id

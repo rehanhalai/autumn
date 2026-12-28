@@ -2,6 +2,7 @@
 
 import asyncio
 import contextlib
+import hashlib
 import json
 from collections.abc import AsyncGenerator
 from datetime import UTC, datetime
@@ -62,6 +63,24 @@ def _broadcast_job_event(
 
 def _format_sse(event: str, data: dict[str, Any]) -> str:
     return f"event: {event}\ndata: {json.dumps(data)}\n\n"
+
+
+def _compute_content_hash(
+    source_type: SourceType,
+    pdf_bytes: bytes | None,
+    url: str | None,
+    raw_text: str | None,
+) -> str:
+    hasher = hashlib.sha256()
+    hasher.update(source_type.encode("utf-8"))
+    hasher.update(b":")
+    if source_type == "pdf":
+        hasher.update(pdf_bytes or b"")
+    elif source_type == "url":
+        hasher.update((url or "").strip().encode("utf-8"))
+    else:
+        hasher.update((raw_text or "").strip().encode("utf-8"))
+    return hasher.hexdigest()
 
 
 def get_summarizer() -> Summarizer:
@@ -153,13 +172,43 @@ async def summarize_document(
                 status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exc)
             ) from exc
 
-    doc = Document(
-        source_type=source_type,
-        source_ref=source_ref,
-        cleaned_text="",
-        token_count=0,
-    )
-    db.add(doc)
+    content_hash = _compute_content_hash(source_type, pdf_bytes, url, raw_text)
+    existing_doc = (
+        await db.scalars(select(Document).where(Document.content_hash == content_hash))
+    ).first()
+    if existing_doc is not None:
+        existing_job = (
+            await db.scalars(
+                select(Job).where(Job.doc_id == existing_doc.id).order_by(Job.id.desc())
+            )
+        ).first()
+        if existing_job is not None and existing_job.status in ("queued", "running", "completed"):
+            response_status = (
+                status.HTTP_200_OK
+                if existing_job.status == "completed"
+                else status.HTTP_202_ACCEPTED
+            )
+            return JSONResponse(
+                status_code=response_status,
+                content={
+                    "doc_id": existing_doc.id,
+                    "job_id": existing_job.id,
+                    "status": existing_job.status,
+                },
+            )
+        doc = existing_doc
+        doc.source_ref = source_ref
+        doc.cleaned_text = ""
+        doc.token_count = 0
+    else:
+        doc = Document(
+            content_hash=content_hash,
+            source_type=source_type,
+            source_ref=source_ref,
+            cleaned_text="",
+            token_count=0,
+        )
+        db.add(doc)
     await db.flush()
 
     initial_job_status = "queued" if model_lock.locked() else "running"
