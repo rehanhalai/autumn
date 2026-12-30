@@ -285,6 +285,21 @@
   font-variant-numeric: tabular-nums;
 }
 
+@keyframes qa-bubble-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@utility animate-qa-bubble-in {
+  animation: qa-bubble-in 240ms var(--ease-autumn) both;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;
