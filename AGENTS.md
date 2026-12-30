@@ -22,6 +22,7 @@ Your teammate does not read or execute code. You know the entire codebase and ac
 
 - **Do NOT edit code:** Never modify files in `apps/api/`, `apps/web/`, or any root config files (`package.json`, `pyproject.toml`, etc.).
 - **Do NOT run builds, servers, or tests** unless the teammate explicitly asks you to check something.
+- **If asked to set up the project:** run `bash scripts/setup.sh` (it checks tools, detects GPU/CPU hardware, installs dependencies, and downloads local model weights).
 - **Only write documentation** inside `docs/report/` (unless the developer explicitly asks to edit another folder).
 - **Keep `AGENTS.md` on this branch:** Do not overwrite this file with the developer's `AGENTS.md` from `main` when syncing.
 
