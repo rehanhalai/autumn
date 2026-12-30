@@ -26,6 +26,10 @@ Run these from `/home/rehanhalai/code/autumn`:
 - **End-to-end tests (Playwright):** `pnpm e2e`
 - **Frontend production build:** `pnpm build`
 
+## Architecture Decisions (`docs/adr/`)
+
+Read [docs/adr/index.md](docs/adr/index.md) before changing module layout, dependencies, SQLite schema, model providers, queueing, SSE events, or Q&A retrieval.
+
 ## Architectural Rules
 
-- **Base install footprint:** Keep `apps/api/pyproject.toml` base dependencies lightweight (`fastapi`, `sqlalchemy`, `aiosqlite`, `httpx`, `pydantic-settings`). Heavy ML libraries (`torch`, `transformers`, `sentence-transformers`, `yake`) belong strictly in `[project.optional-dependencies] local-ai`.
+- **Base install footprint:** Keep `apps/api/pyproject.toml` base dependencies lightweight (`fastapi`, `sqlalchemy`, `aiosqlite`, `httpx`, `pydantic-settings`, `pymupdf`, `python-multipart`, `trafilatura`). Optional ML libraries (`onnxruntime`, `tokenizers`, `numpy`, `huggingface-hub`, `yake`) belong strictly in `[project.optional-dependencies] local-ai` (and `onnxruntime-gpu` in `local-ai-gpu`).
