@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react"
 
 import { deleteDocument, listDocuments } from "@/modules/summary/api/summaryStream"
 import type { DocumentSummary } from "@/modules/summary/types"
+import { subscribeAppEvents } from "@/shared/lib/appEvents"
 
 export function useHistory() {
   const [items, setItems] = useState<DocumentSummary[]>([])
@@ -45,47 +46,33 @@ export function useHistory() {
   }, [])
 
   useEffect(() => {
-    if (typeof EventSource === "undefined") {
-      return
-    }
-    const source = new EventSource("/api/jobs/events")
-
-    const handleJobStatus = (event: MessageEvent<string>) => {
-      try {
-        const data = JSON.parse(event.data) as {
-          doc_id?: number
-          status?: string
-          title?: string | null
-        }
-        if (typeof data.doc_id !== "number" || !data.status) {
-          return
-        }
-        setItems((prev) => {
-          const exists = prev.some((item) => item.id === data.doc_id)
-          if (!exists) {
-            void refresh()
-            return prev
-          }
-          return prev.map((item) =>
-            item.id === data.doc_id
-              ? {
-                  ...item,
-                  job_status: data.status,
-                  title: data.title ?? item.title,
-                }
-              : item
-          )
-        })
-      } catch {
-        // Ignore malformed SSE payloads.
+    return subscribeAppEvents((eventName, data) => {
+      if (eventName !== "job_status") {
+        return
       }
-    }
-
-    source.addEventListener("job_status", handleJobStatus)
-    return () => {
-      source.removeEventListener("job_status", handleJobStatus)
-      source.close()
-    }
+      const docId = data.doc_id
+      const status = data.status
+      const title = data.title
+      if (typeof docId !== "number" || typeof status !== "string") {
+        return
+      }
+      setItems((prev) => {
+        const exists = prev.some((item) => item.id === docId)
+        if (!exists) {
+          void refresh()
+          return prev
+        }
+        return prev.map((item) =>
+          item.id === docId
+            ? {
+                ...item,
+                job_status: status,
+                title: typeof title === "string" ? title : item.title,
+              }
+            : item
+        )
+      })
+    })
   }, [refresh])
 
   return {

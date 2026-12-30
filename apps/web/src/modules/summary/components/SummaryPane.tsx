@@ -44,7 +44,7 @@ export function SummaryPane({
   return (
     <section
       aria-label="Summary"
-      className="order-1 flex min-h-[calc(100svh-3.5rem)] min-w-0 flex-col justify-between gap-4 bg-muted/30 p-4 lg:order-2 lg:min-h-0 lg:gap-6 lg:overflow-hidden lg:p-6"
+      className="order-1 flex min-h-0 min-w-0 flex-1 flex-col justify-between gap-4 overflow-y-auto bg-muted/30 p-4 lg:order-2 lg:gap-6 lg:overflow-hidden lg:p-6"
     >
       <div className="flex min-h-0 flex-1 flex-col gap-5">
         <header className="flex items-center justify-between border-b border-border pb-3">

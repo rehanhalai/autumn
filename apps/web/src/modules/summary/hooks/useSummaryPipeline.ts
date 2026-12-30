@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 
 import { getDocument, submitSummary } from "@/modules/summary/api/summaryStream"
+import { subscribeAppEvents } from "@/shared/lib/appEvents"
 import type {
   PipelineStatus,
   ProgressEventItem,
@@ -73,60 +74,47 @@ export function useSummaryPipeline(options: UseSummaryPipelineOptions = {}) {
   }, [])
 
   useEffect(() => {
-    if (status !== "processing" || activeDocId === null || typeof EventSource === "undefined") {
+    if (status !== "processing" || activeDocId === null) {
       return
     }
     const token = selectionTokenRef.current
     const docId = activeDocId
-    const source = new EventSource("/api/jobs/events")
 
-    const handleJobStatus = (event: MessageEvent<string>) => {
-      try {
-        const data = JSON.parse(event.data) as {
-          doc_id?: number
-          status?: string
-          message?: string
-        }
-        if (data.doc_id !== docId || selectionTokenRef.current !== token) {
-          return
-        }
-        if (data.status === "queued") {
-          appendProgress("Queued behind another job...")
-        } else if (data.status === "running" && data.message) {
-          appendProgress(data.message)
-        } else if (data.status === "completed") {
-          void getDocument(docId)
-            .then((doc) => {
-              if (selectionTokenRef.current !== token) {
-                return
-              }
-              setSourceType(doc.source_type)
-              setResourceText(doc.cleaned_text)
-              setTokenCount(doc.token_count)
-              if (doc.summary !== null) {
-                setSummaryText(doc.summary)
-              }
-              setProgressEvents([])
-              setStatus("done")
-              onIndexed?.()
-            })
-            .catch(() => {
-              // Keep existing state if final fetch fails.
-            })
-        } else if (data.status === "failed") {
-          setErrorMessage(data.message ?? "Summarization failed.")
-          setStatus("error")
-        }
-      } catch {
-        // Ignore malformed SSE payloads.
+    return subscribeAppEvents((eventName, data) => {
+      if (eventName !== "job_status") {
+        return
       }
-    }
-
-    source.addEventListener("job_status", handleJobStatus)
-    return () => {
-      source.removeEventListener("job_status", handleJobStatus)
-      source.close()
-    }
+      if (data.doc_id !== docId || selectionTokenRef.current !== token) {
+        return
+      }
+      if (data.status === "queued") {
+        appendProgress("Queued behind another job...")
+      } else if (data.status === "running" && typeof data.message === "string") {
+        appendProgress(data.message)
+      } else if (data.status === "completed") {
+        void getDocument(docId)
+          .then((doc) => {
+            if (selectionTokenRef.current !== token) {
+              return
+            }
+            setSourceType(doc.source_type)
+            setResourceText(doc.cleaned_text)
+            setTokenCount(doc.token_count)
+            if (doc.summary !== null) {
+              setSummaryText(doc.summary)
+            }
+            setProgressEvents([])
+            setStatus("done")
+            onIndexed?.()
+          })
+          .catch(() => {
+            // Keep existing state if final fetch fails.
+          })
+      } else if (data.status === "failed") {
+        setErrorMessage(typeof data.message === "string" ? data.message : "Summarization failed.")
+        setStatus("error")
+      }
+    })
   }, [activeDocId, appendProgress, onIndexed, status])
 
   const startNew = useCallback(() => {

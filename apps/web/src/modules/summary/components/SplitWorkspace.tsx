@@ -1,14 +1,21 @@
 import { ArrowRight, ChevronDown, ChevronUp } from "lucide-react"
-import { useState } from "react"
+import { useState, type FormEvent } from "react"
 
+import { QaChatPane, useDocumentQa } from "@/modules/qa"
 import { MarkdownView } from "@/modules/summary/components/MarkdownView"
 import { SummaryPane } from "@/modules/summary/components/SummaryPane"
 import type { PipelineStatus, ProgressEventItem, SourceType } from "@/modules/summary/types"
 import { Badge } from "@/shared/ui/badge"
 import { Button } from "@/shared/ui/button"
-import { Input } from "@/shared/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/shared/ui/input-group"
 import { ScrollArea } from "@/shared/ui/scroll-area"
 import { Skeleton } from "@/shared/ui/skeleton"
+import { Tabs, TabsList, TabsTrigger } from "@/shared/ui/tabs"
 
 interface SplitWorkspaceProps {
   status: PipelineStatus
@@ -56,6 +63,18 @@ export function SplitWorkspace({
   const wordCount = countWords(resourceText)
   const isProcessing = status === "processing"
   const [resourceExpanded, setResourceExpanded] = useState(false)
+  const [questionInput, setQuestionInput] = useState("")
+  const qa = useDocumentQa(activeDocId)
+
+  const handleQuestionSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const trimmed = questionInput.trim()
+    if (!trimmed || qa.isSubmitting || activeDocId === null) {
+      return
+    }
+    setQuestionInput("")
+    void qa.submitQuestion(trimmed)
+  }
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto bg-background lg:grid lg:h-full lg:grid-cols-2 lg:overflow-hidden">
@@ -134,39 +153,76 @@ export function SplitWorkspace({
           </div>
         </div>
 
-        <div className="flex items-center gap-2 rounded-md border border-border bg-card p-2">
-          <Input
-            type="text"
-            disabled
-            aria-label={isProcessing ? "Summarizing source" : "Ask a follow-up question"}
-            placeholder={isProcessing ? "Summarizing source..." : "Follow-up Q&A coming soon..."}
-            className="h-8 flex-1 border-0 bg-transparent text-sm text-muted-foreground shadow-none placeholder:text-muted-foreground focus-visible:ring-0"
-          />
-          <Button
-            type="button"
-            size="icon-sm"
-            variant="secondary"
-            disabled
-            aria-label="Send follow-up question"
-            className="rounded-sm bg-secondary text-muted-foreground"
-          >
-            <ArrowRight className="size-4" aria-hidden="true" />
-          </Button>
-        </div>
+        <form onSubmit={handleQuestionSubmit}>
+          <InputGroup className="h-11 rounded-md border-border bg-card">
+            <InputGroupInput
+              type="text"
+              value={questionInput}
+              onChange={(event) => setQuestionInput(event.target.value)}
+              maxLength={500}
+              disabled={isProcessing || qa.isSubmitting || activeDocId === null}
+              aria-label={isProcessing ? "Summarizing source" : "Ask about this reading"}
+              placeholder={isProcessing ? "Summarizing source..." : "Ask about this reading..."}
+            />
+            <InputGroupAddon align="inline-end">
+              <InputGroupButton
+                type="submit"
+                size="icon-sm"
+                variant="secondary"
+                disabled={
+                  isProcessing || qa.isSubmitting || activeDocId === null || !questionInput.trim()
+                }
+                aria-label="Send question"
+                className="rounded-sm"
+              >
+                <ArrowRight className="size-4" aria-hidden="true" />
+              </InputGroupButton>
+            </InputGroupAddon>
+          </InputGroup>
+        </form>
       </section>
 
-      <SummaryPane
-        status={status}
-        summaryText={summaryText}
-        progressEvents={progressEvents}
-        durationSeconds={durationSeconds}
-        tokenCount={tokenCount}
-        errorMessage={errorMessage}
-        activeDocId={activeDocId}
-        onReset={onReset}
-        onViewConceptMap={onViewConceptMap}
-        onGenerateFlashNotes={onGenerateFlashNotes}
-      />
+      <div className="order-1 flex min-h-0 flex-1 flex-col overflow-hidden lg:order-2">
+        {qa.messages.length > 0 || qa.isChatView ? (
+          <div className="flex items-center border-b border-border bg-muted/30 px-4 pt-3 pb-2 lg:px-6">
+            <Tabs
+              value={qa.isChatView ? "qa" : "summary"}
+              onValueChange={(value) => qa.setIsChatView(value === "qa")}
+            >
+              <TabsList variant="line">
+                <TabsTrigger value="summary">Summary</TabsTrigger>
+                <TabsTrigger value="qa">Q&amp;A ({qa.messages.length})</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
+        ) : null}
+
+        {qa.isChatView ? (
+          <QaChatPane
+            messages={qa.messages}
+            submitError={qa.submitError}
+            focusedMessageId={qa.focusedMessageId}
+            isSubmitting={qa.isSubmitting}
+            onBackToSummary={() => qa.setIsChatView(false)}
+            onRetry={(question) => {
+              void qa.submitQuestion(question)
+            }}
+          />
+        ) : (
+          <SummaryPane
+            status={status}
+            summaryText={summaryText}
+            progressEvents={progressEvents}
+            durationSeconds={durationSeconds}
+            tokenCount={tokenCount}
+            errorMessage={errorMessage}
+            activeDocId={activeDocId}
+            onReset={onReset}
+            onViewConceptMap={onViewConceptMap}
+            onGenerateFlashNotes={onGenerateFlashNotes}
+          />
+        )}
+      </div>
     </div>
   )
 }
