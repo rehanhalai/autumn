@@ -43,6 +43,20 @@ def main() -> None:
 
     print("Done. Qwen3-0.6B-Instruct ONNX model saved to apps/api/models/Qwen3-0.6B-Instruct.")
 
+    bge_dir = models_dir / "bge-small-en-v1.5"
+    print(f"Downloading ONNX BAAI/bge-small-en-v1.5 to {bge_dir}...")
+    hf_hub.snapshot_download(  # type: ignore[attr-defined]
+        repo_id="Xenova/bge-small-en-v1.5",
+        local_dir=str(bge_dir),
+        allow_patterns=[
+            "onnx/model_quantized.onnx",
+            "tokenizer.json",
+            "config.json",
+        ],
+    )
+
+    print("Done. bge-small-en-v1.5 ONNX model saved to apps/api/models/bge-small-en-v1.5.")
+
 
 if __name__ == "__main__":
     main()

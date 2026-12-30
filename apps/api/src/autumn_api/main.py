@@ -11,6 +11,8 @@ from autumn_api.core.database import engine, init_db
 from autumn_api.modules.concept_map import router as concept_map_router
 from autumn_api.modules.health import router as health_router
 from autumn_api.modules.processing import router as processing_router
+from autumn_api.modules.qa import recover_stuck_qa_messages
+from autumn_api.modules.qa import router as qa_router
 from autumn_api.modules.quiz import router as quiz_router
 
 
@@ -18,6 +20,7 @@ from autumn_api.modules.quiz import router as quiz_router
 async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
     """Initialize database tables on startup and dispose engine on shutdown."""
     await init_db()
+    await recover_stuck_qa_messages()
     yield
     await engine.dispose()
 
@@ -44,6 +47,7 @@ def create_app() -> FastAPI:
     application.include_router(processing_router, prefix="/api")
     application.include_router(quiz_router, prefix="/api")
     application.include_router(concept_map_router, prefix="/api")
+    application.include_router(qa_router, prefix="/api")
 
     return application
 

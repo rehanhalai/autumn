@@ -49,8 +49,9 @@ echo "==> Installing API dependencies (uv sync --extra $AI_EXTRA)"
 uv --directory apps/api sync --extra "$AI_EXTRA"
 
 MODEL_DIR="$ROOT_DIR/apps/api/models/Qwen3-0.6B-Instruct"
-if [ -d "$MODEL_DIR" ]; then
-  echo "  [ok] Model weights already present at $MODEL_DIR"
+BGE_MODEL_DIR="$ROOT_DIR/apps/api/models/bge-small-en-v1.5"
+if [ -d "$MODEL_DIR" ] && [ -d "$BGE_MODEL_DIR" ]; then
+  echo "  [ok] Model weights already present at $MODEL_DIR and $BGE_MODEL_DIR"
 else
   echo "==> Downloading local model weights"
   pnpm download:models

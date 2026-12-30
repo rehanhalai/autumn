@@ -17,6 +17,7 @@ from starlette.datastructures import UploadFile
 
 from autumn_api.core.config import get_settings
 from autumn_api.core.database import get_db
+from autumn_api.core.model_queue import model_queue
 from autumn_api.modules.processing.ingestion import (
     SourceType,
     clean_text,
@@ -38,9 +39,17 @@ from autumn_api.modules.processing.schemas import DocumentDetail, DocumentSummar
 
 router = APIRouter(tags=["processing"])
 
-model_lock = asyncio.Lock()
+model_lock = model_queue.lock
 _job_subscribers: set[asyncio.Queue[dict[str, Any]]] = set()
 _background_tasks: set[asyncio.Task[None]] = set()
+
+
+def broadcast_sse_event(event: str, payload: dict[str, Any]) -> None:
+    """Broadcast a typed SSE event over the single app-wide /jobs/events stream."""
+    envelope: dict[str, Any] = {"_event": event, **payload}
+    for queue in list(_job_subscribers):
+        with contextlib.suppress(asyncio.QueueFull):
+            queue.put_nowait(envelope)
 
 
 def _broadcast_job_event(
@@ -56,9 +65,7 @@ def _broadcast_job_event(
         payload["title"] = title
     if message is not None:
         payload["message"] = message
-    for queue in list(_job_subscribers):
-        with contextlib.suppress(asyncio.QueueFull):
-            queue.put_nowait(payload)
+    broadcast_sse_event("job_status", payload)
 
 
 def _format_sse(event: str, data: dict[str, Any]) -> str:
@@ -200,6 +207,7 @@ async def summarize_document(
         doc.source_ref = source_ref
         doc.cleaned_text = ""
         doc.token_count = 0
+        doc.qa_index_status = "unindexed"
     else:
         doc = Document(
             content_hash=content_hash,
@@ -437,8 +445,10 @@ async def stream_job_events(request: Request) -> StreamingResponse:
         try:
             while not await request.is_disconnected():
                 try:
-                    payload = await asyncio.wait_for(queue.get(), timeout=15.0)
-                    yield _format_sse("job_status", payload)
+                    raw_payload = await asyncio.wait_for(queue.get(), timeout=15.0)
+                    event_name = str(raw_payload.get("_event", "job_status"))
+                    data = {k: v for k, v in raw_payload.items() if k != "_event"}
+                    yield _format_sse(event_name, data)
                 except TimeoutError:
                     yield ": keep-alive\n\n"
         finally:
@@ -520,6 +530,7 @@ async def delete_document(
     doc = await db.get(Document, document_id)
     if doc is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found.")
+    model_queue.remove_for_doc(document_id)
     await db.delete(doc)
     await db.commit()
     return Response(status_code=status.HTTP_204_NO_CONTENT)

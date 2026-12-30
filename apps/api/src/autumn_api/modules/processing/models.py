@@ -25,6 +25,9 @@ class Document(Base):
     source_ref: Mapped[str | None] = mapped_column(Text, nullable=True)
     cleaned_text: Mapped[str] = mapped_column(Text, nullable=False)
     token_count: Mapped[int] = mapped_column(Integer, nullable=False)
+    qa_index_status: Mapped[str] = mapped_column(
+        String(20), nullable=False, default="unindexed", server_default="unindexed"
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=_utcnow, nullable=False, index=True
     )
