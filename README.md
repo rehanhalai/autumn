@@ -24,6 +24,19 @@ autumn/
 
 ## Quick Start
 
+### Automated setup (recommended)
+
+Run the hardware-aware setup script. It checks required tools (`node`, `pnpm`, `uv`), detects your hardware (NVIDIA GPU, Apple Silicon, or CPU), installs dependencies, and downloads local model weights if missing.
+
+```bash
+bash scripts/setup.sh
+pnpm dev
+```
+
+**Using an AI agent?** Clone this repo, open your agent in the project folder, and say: *"Set up this project using `scripts/setup.sh`."*
+
+### Manual setup
+
 ```bash
 pnpm install
 uv --directory apps/api sync --python 3.12
