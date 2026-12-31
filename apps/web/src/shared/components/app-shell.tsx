@@ -5,7 +5,6 @@ import { TotalScoreBadge } from "@/modules/score"
 import type { DocumentSummary } from "@/modules/summary/types"
 import { AutumnIcon, AutumnWordmark } from "@/shared/components/brand-logo"
 import { ThemeToggle } from "@/shared/components/theme-toggle"
-import { useVisualPrefs } from "@/shared/components/visual-prefs-provider"
 import { VisualPrefsSheet } from "@/shared/components/visual-prefs-sheet"
 import { Button } from "@/shared/ui/button"
 import {
@@ -78,16 +77,8 @@ export function AppShell({
   onDeleteDocument,
   children,
 }: AppShellProps) {
-  const { prefs } = useVisualPrefs()
-  const sidebarDefaultOpen =
-    prefs.sidebarDefault === "expanded"
-      ? true
-      : prefs.sidebarDefault === "collapsed"
-        ? false
-        : undefined
-
   return (
-    <SidebarProvider key={prefs.sidebarDefault} defaultOpen={sidebarDefaultOpen}>
+    <SidebarProvider>
       <Sidebar variant="sidebar" collapsible="icon">
         <SidebarHeader className="gap-3 p-4 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:gap-2 group-data-[collapsible=icon]:p-2">
           <div className="flex items-center justify-between px-1 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-2 group-data-[collapsible=icon]:px-0">

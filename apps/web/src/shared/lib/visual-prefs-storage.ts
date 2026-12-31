@@ -5,7 +5,6 @@ export type ReadingFont = "serif" | "sans" | "mono" | "accessible"
 export type ReadingSize = "sm" | "md" | "lg" | "xl"
 export type ReadingSpacing = "compact" | "comfortable" | "spacious"
 export type ReadingWidth = "narrow" | "medium" | "wide"
-export type SidebarDefault = "expanded" | "collapsed" | "auto"
 export type Density = "compact" | "comfortable"
 export type MotionPreference = "system" | "reduced"
 
@@ -18,7 +17,6 @@ export interface VisualPrefs {
   readingSize: ReadingSize
   readingSpacing: ReadingSpacing
   readingWidth: ReadingWidth
-  sidebarDefault: SidebarDefault
   density: Density
   motion: MotionPreference
 }
@@ -38,7 +36,6 @@ export const READING_FONTS: readonly ReadingFont[] = ["serif", "sans", "mono", "
 export const READING_SIZES: readonly ReadingSize[] = ["sm", "md", "lg", "xl"]
 export const READING_SPACINGS: readonly ReadingSpacing[] = ["compact", "comfortable", "spacious"]
 export const READING_WIDTHS: readonly ReadingWidth[] = ["narrow", "medium", "wide"]
-export const SIDEBAR_DEFAULTS: readonly SidebarDefault[] = ["expanded", "collapsed", "auto"]
 export const DENSITIES: readonly Density[] = ["compact", "comfortable"]
 export const MOTION_PREFERENCES: readonly MotionPreference[] = ["system", "reduced"]
 
@@ -51,7 +48,6 @@ export const DEFAULT_VISUAL_PREFS: VisualPrefs = {
   readingSize: "md",
   readingSpacing: "comfortable",
   readingWidth: "medium",
-  sidebarDefault: "auto",
   density: "comfortable",
   motion: "system",
 }
@@ -91,11 +87,6 @@ export function parseVisualPrefs(raw: string | null): VisualPrefs {
       DEFAULT_VISUAL_PREFS.readingSpacing
     ),
     readingWidth: pick(record.readingWidth, READING_WIDTHS, DEFAULT_VISUAL_PREFS.readingWidth),
-    sidebarDefault: pick(
-      record.sidebarDefault,
-      SIDEBAR_DEFAULTS,
-      DEFAULT_VISUAL_PREFS.sidebarDefault
-    ),
     density: pick(record.density, DENSITIES, DEFAULT_VISUAL_PREFS.density),
     motion: pick(record.motion, MOTION_PREFERENCES, DEFAULT_VISUAL_PREFS.motion),
   }

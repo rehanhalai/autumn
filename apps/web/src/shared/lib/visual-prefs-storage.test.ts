@@ -26,7 +26,6 @@ describe("visual-prefs-storage", () => {
       readingSize: "lg" as const,
       readingSpacing: "spacious" as const,
       readingWidth: "narrow" as const,
-      sidebarDefault: "collapsed" as const,
       density: "compact" as const,
       motion: "reduced" as const,
     }

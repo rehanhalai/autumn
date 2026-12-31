@@ -12,7 +12,6 @@ import type {
   ReadingSize,
   ReadingSpacing,
   ReadingWidth,
-  SidebarDefault,
   ThemePreset,
 } from "@/shared/lib/visual-prefs-storage"
 import { Button } from "@/shared/ui/button"
@@ -104,12 +103,6 @@ const WIDTH_OPTIONS: readonly OptionItem<ReadingWidth>[] = [
   { value: "narrow", label: "Narrow" },
   { value: "medium", label: "Medium" },
   { value: "wide", label: "Wide" },
-]
-
-const SIDEBAR_OPTIONS: readonly OptionItem<SidebarDefault>[] = [
-  { value: "expanded", label: "Expanded" },
-  { value: "collapsed", label: "Collapsed" },
-  { value: "auto", label: "Auto" },
 ]
 
 const DENSITY_OPTIONS: readonly OptionItem<Density>[] = [
@@ -219,12 +212,6 @@ export function VisualPrefsSheet({ sidebarCollapsed = false }: VisualPrefsSheetP
                 value={prefs.readingWidth}
                 options={WIDTH_OPTIONS}
                 onChange={(readingWidth) => updatePrefs({ readingWidth })}
-              />
-              <OptionGroup
-                label="Sidebar default"
-                value={prefs.sidebarDefault}
-                options={SIDEBAR_OPTIONS}
-                onChange={(sidebarDefault) => updatePrefs({ sidebarDefault })}
               />
               <OptionGroup
                 label="Density"
