@@ -6,7 +6,7 @@ import { defineConfig } from "vite"
 const apiTarget = process.env.VITE_API_URL ?? "http://127.0.0.1:8000"
 
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react({ compiler: true }), tailwindcss()],
   resolve: {
     alias: {
       "@": resolve(import.meta.dirname, "./src"),
