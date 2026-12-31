@@ -17,6 +17,32 @@
     />
     <link rel="icon" type="image/svg+xml" href="/autumn_app_icon_svg/screen.svg" />
     <title>Autumn</title>
+    <script>
+      ;(function () {
+        try {
+          var raw = localStorage.getItem("autumn.visualPrefs.v1")
+          var prefs = raw ? JSON.parse(raw) : {}
+          var mode = prefs.colorMode || "system"
+          var resolved =
+            mode === "dark" || mode === "light"
+              ? mode
+              : window.matchMedia("(prefers-color-scheme: dark)").matches
+                ? "dark"
+                : "light"
+          var root = document.documentElement
+          root.classList.remove("light", "dark")
+          root.classList.add(resolved)
+          root.dataset.preset = prefs.preset || "default"
+          root.dataset.accent = prefs.accent || "sienna"
+          root.dataset.readingFont = prefs.readingFont || "serif"
+          root.dataset.readingSize = prefs.readingSize || "md"
+          root.dataset.readingSpacing = prefs.readingSpacing || "comfortable"
+          root.dataset.readingWidth = prefs.readingWidth || "medium"
+          root.dataset.density = prefs.density || "comfortable"
+          root.dataset.motion = prefs.motion || "system"
+        } catch (e) {}
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

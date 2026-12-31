@@ -20,7 +20,7 @@ export function MarkdownView({ content, className }: MarkdownViewProps) {
   return (
     <div
       className={cn(
-        "flex w-full animate-in flex-col gap-3 text-sm/relaxed text-foreground duration-300 fade-in",
+        "reading-surface flex w-full animate-in flex-col gap-3 text-foreground duration-300 fade-in",
         className
       )}
     >
@@ -40,15 +40,15 @@ export function MarkdownView({ content, className }: MarkdownViewProps) {
             <h4 className="pt-1 text-sm font-medium text-foreground">{children}</h4>
           ),
           p: ({ children }) => (
-            <p className="text-sm/relaxed text-pretty wrap-anywhere text-foreground">{children}</p>
+            <p className="text-pretty wrap-anywhere text-foreground">{children}</p>
           ),
           ul: ({ children }) => (
-            <ul className="flex list-disc flex-col gap-2 pl-6 text-sm/relaxed text-foreground marker:text-muted-foreground">
+            <ul className="flex list-disc flex-col gap-2 pl-6 text-foreground marker:text-muted-foreground">
               {children}
             </ul>
           ),
           ol: ({ children }) => (
-            <ol className="flex list-decimal flex-col gap-2 pl-6 text-sm/relaxed text-foreground marker:font-mono marker:text-muted-foreground">
+            <ol className="flex list-decimal flex-col gap-2 pl-6 text-foreground marker:font-mono marker:text-muted-foreground">
               {children}
             </ol>
           ),
