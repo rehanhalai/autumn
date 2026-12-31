@@ -52,8 +52,8 @@ function computeRadialPositions(nodes: ConceptNode[]): PositionedNode[] {
   const stagger = count >= 9
   outerNodes.forEach((node, index) => {
     const angle = -Math.PI / 2 + (index * 2 * Math.PI) / count
-    const radiusX = stagger ? (index % 2 === 0 ? 33 : 40) : 36
-    const radiusY = stagger ? (index % 2 === 0 ? 33 : 41) : 36
+    const radiusX = stagger ? (index % 2 === 0 ? 35 : 42) : 38
+    const radiusY = stagger ? (index % 2 === 0 ? 33 : 42) : 37
     const x = 50 + radiusX * Math.cos(angle)
     const y = 50 + radiusY * Math.sin(angle)
     positioned.push({
@@ -113,7 +113,7 @@ function computeTreePositions(nodes: ConceptNode[], edges: ConceptEdge[]): Posit
   }
 
   const expandedLevels: ConceptNode[][] = []
-  const MAX_PER_ROW = 4
+  const MAX_PER_ROW = 3
   for (const level of levels) {
     if (level.length <= MAX_PER_ROW) {
       expandedLevels.push(level)
@@ -127,10 +127,10 @@ function computeTreePositions(nodes: ConceptNode[], edges: ConceptEdge[]): Posit
   const positioned: PositionedNode[] = []
   const levelCount = expandedLevels.length
   expandedLevels.forEach((level, levelIndex) => {
-    const y = levelCount === 1 ? 50 : 16 + (levelIndex * 68) / (levelCount - 1)
+    const y = levelCount === 1 ? 50 : 18 + (levelIndex * 66) / (levelCount - 1)
     const count = level.length
     level.forEach((node, index) => {
-      const x = count === 1 ? 50 : 16 + (index * 68) / (count - 1)
+      const x = count === 1 ? 50 : 14 + (index * 72) / (count - 1)
       positioned.push({
         node,
         x: Math.round(x * 100) / 100,
@@ -292,7 +292,8 @@ export function ConceptMapCanvas({
             aria-hidden="true"
           />
           <Input
-            type="search"
+            type="text"
+            inputMode="search"
             value={searchQuery}
             onChange={(event) => setSearchQuery(event.target.value)}
             onKeyDown={(event) => {
@@ -393,7 +394,7 @@ export function ConceptMapCanvas({
               aria-pressed={isSelected}
               style={{ left: `${x}%`, top: `${y}%` }}
               className={cn(
-                "absolute h-auto -translate-1/2 cursor-pointer rounded-full border text-center leading-snug whitespace-normal shadow-xs transition-[background-color,border-color,color,opacity,box-shadow] duration-250 ease-out focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:translate-y-0 active:scale-100 motion-reduce:transition-none",
+                "absolute h-auto -translate-1/2 cursor-pointer rounded-full border text-center leading-snug whitespace-normal shadow-xs transition-[background-color,border-color,color,opacity,box-shadow] duration-250 ease-out focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none active:not-aria-[haspopup]:-translate-1/2 motion-reduce:transition-none",
                 node.is_center
                   ? "max-w-[172px] border-primary bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground hover:bg-primary/90 hover:text-primary-foreground dark:hover:bg-primary/90 dark:hover:text-primary-foreground"
                   : isHub
@@ -414,7 +415,7 @@ export function ConceptMapCanvas({
 
       <fieldset
         aria-label="Zoom controls"
-        className="absolute right-3 bottom-3 z-30 flex items-center gap-0.5 rounded-md border border-border bg-card/95 p-0.5 shadow-xs backdrop-blur-xs"
+        className="absolute top-3 right-3 z-30 flex items-center gap-0.5 rounded-md border border-border bg-card/95 p-0.5 shadow-xs backdrop-blur-xs"
       >
         <Button
           type="button"

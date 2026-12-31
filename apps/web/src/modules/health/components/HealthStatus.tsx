@@ -1,5 +1,4 @@
-import { RefreshIcon } from "@hugeicons/core-free-icons"
-import { HugeiconsIcon } from "@hugeicons/react"
+import { RefreshCw } from "lucide-react"
 import { useEffect, useState } from "react"
 
 import { getHealth } from "@/modules/health/api/get-health"
@@ -68,7 +67,7 @@ export function HealthStatus() {
           title="Reload"
           onClick={() => window.location.reload()}
         >
-          <HugeiconsIcon icon={RefreshIcon} size={16} strokeWidth={1.8} aria-hidden="true" />
+          <RefreshCw className="size-4" strokeWidth={1.8} aria-hidden="true" />
         </Button>
 
         <ThemeToggle />
