@@ -19,6 +19,7 @@ from autumn_api.core.config import get_settings
 from autumn_api.core.database import get_db
 from autumn_api.core.model_queue import model_queue
 from autumn_api.modules.processing.ingestion import (
+    MAX_PDF_BYTES,
     SourceType,
     clean_text,
     extract_from_pdf,
@@ -114,7 +115,17 @@ async def _parse_summary_input(
         text_val = str(form.get("text") or "").strip() or None
 
         if isinstance(upload, UploadFile):
-            pdf_bytes = await upload.read()
+            chunks: list[bytes] = []
+            total_bytes = 0
+            while chunk := await upload.read(1024 * 1024):
+                total_bytes += len(chunk)
+                if total_bytes > MAX_PDF_BYTES:
+                    raise HTTPException(
+                        status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                        detail=f"PDF file exceeds the {MAX_PDF_BYTES // (1024 * 1024)} MB limit.",
+                    )
+                chunks.append(chunk)
+            pdf_bytes = b"".join(chunks)
             filename = upload.filename or "upload.pdf"
             return "pdf", filename, pdf_bytes, None, None
         if url_val:
