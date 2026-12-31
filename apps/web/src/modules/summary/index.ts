@@ -1,3 +1,4 @@
+export { EmptyStateShowcase } from "@/modules/summary/components/EmptyStateShowcase"
 export { SourceInput } from "@/modules/summary/components/SourceInput"
 export { SplitWorkspace } from "@/modules/summary/components/SplitWorkspace"
 export { SummaryPane } from "@/modules/summary/components/SummaryPane"
