@@ -1,14 +1,13 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
-import { BookOpenText } from "lucide-react"
 import { Suspense, lazy, useEffect, useState } from "react"
 import { BrowserRouter, Navigate, Route, Routes, useNavigate, useParams } from "react-router-dom"
 
 import type { QuizAnswerEvent } from "@/modules/quiz/types"
 import { fetchScore } from "@/modules/score"
-import { SourceInput, useHistory, useSummaryPipeline } from "@/modules/summary"
+import { EmptyStateShowcase, SourceInput, useHistory, useSummaryPipeline } from "@/modules/summary"
 import type { SummarySubmitPayload } from "@/modules/summary/types"
 import { AppShell } from "@/shared/components/app-shell"
-import { ThemeProvider } from "@/shared/components/theme-provider"
+import { VisualPrefsProvider } from "@/shared/components/visual-prefs-provider"
 import { Skeleton } from "@/shared/ui/skeleton"
 import { TooltipProvider } from "@/shared/ui/tooltip"
 
@@ -219,21 +218,10 @@ function AutumnWorkspace() {
         <Route
           path="/"
           element={
-            <div className="flex flex-1 flex-col justify-between p-6 md:p-8">
-              <div className="mx-auto flex max-w-md flex-1 flex-col items-center justify-center gap-3 text-center">
-                <div className="flex size-10 items-center justify-center rounded-md border border-border bg-muted text-muted-foreground">
-                  <BookOpenText className="size-5" aria-hidden="true" />
-                </div>
-                <h1 className="text-headline-lg text-balance text-foreground">
-                  What would you like to summarize?
-                </h1>
-                <p className="text-sm text-pretty text-muted-foreground">
-                  Upload a PDF, paste a URL, or enter raw text below to generate a structured
-                  summary.
-                </p>
-              </div>
+            <div className="flex flex-1 flex-col justify-between gap-4 p-6 md:p-8">
+              <EmptyStateShowcase />
 
-              <section aria-label="Document input" className="mx-auto w-full max-w-2xl">
+              <section aria-label="Document input" className="mx-auto w-full max-w-3xl">
                 <SourceInput onSubmit={handleSubmit} isProcessing={false} />
               </section>
             </div>
@@ -308,13 +296,13 @@ function AutumnWorkspace() {
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider>
+      <VisualPrefsProvider>
         <TooltipProvider>
           <BrowserRouter>
             <AutumnWorkspace />
           </BrowserRouter>
         </TooltipProvider>
-      </ThemeProvider>
+      </VisualPrefsProvider>
     </QueryClientProvider>
   )
 }

@@ -1,5 +1,6 @@
 import { render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { MemoryRouter } from "react-router-dom"
 import { describe, expect, it, vi } from "vitest"
 
 import type { DocumentSummary } from "@/modules/summary/types"
@@ -43,20 +44,22 @@ const SAMPLE_ITEMS: DocumentSummary[] = [
 describe("AppShell sidebar history", () => {
   it("shows loading skeletons for queued and running items and topic title for completed items", () => {
     render(
-      <ThemeProvider>
-        <TooltipProvider>
-          <AppShell
-            items={SAMPLE_ITEMS}
-            activeDocId={1}
-            isLoading={false}
-            onStartNew={vi.fn()}
-            onSelectDocument={vi.fn()}
-            onDeleteDocument={vi.fn()}
-          >
-            <div>Workspace</div>
-          </AppShell>
-        </TooltipProvider>
-      </ThemeProvider>
+      <MemoryRouter>
+        <ThemeProvider>
+          <TooltipProvider>
+            <AppShell
+              items={SAMPLE_ITEMS}
+              activeDocId={1}
+              isLoading={false}
+              onStartNew={vi.fn()}
+              onSelectDocument={vi.fn()}
+              onDeleteDocument={vi.fn()}
+            >
+              <div>Workspace</div>
+            </AppShell>
+          </TooltipProvider>
+        </ThemeProvider>
+      </MemoryRouter>
     )
 
     expect(screen.getByText("Metacognition")).toBeInTheDocument()
@@ -71,20 +74,22 @@ describe("AppShell sidebar history", () => {
     const onSelectDocument = vi.fn()
 
     render(
-      <ThemeProvider>
-        <TooltipProvider>
-          <AppShell
-            items={SAMPLE_ITEMS}
-            activeDocId={null}
-            isLoading={false}
-            onStartNew={vi.fn()}
-            onSelectDocument={onSelectDocument}
-            onDeleteDocument={vi.fn()}
-          >
-            <div>Workspace</div>
-          </AppShell>
-        </TooltipProvider>
-      </ThemeProvider>
+      <MemoryRouter>
+        <ThemeProvider>
+          <TooltipProvider>
+            <AppShell
+              items={SAMPLE_ITEMS}
+              activeDocId={null}
+              isLoading={false}
+              onStartNew={vi.fn()}
+              onSelectDocument={onSelectDocument}
+              onDeleteDocument={vi.fn()}
+            >
+              <div>Workspace</div>
+            </AppShell>
+          </TooltipProvider>
+        </ThemeProvider>
+      </MemoryRouter>
     )
 
     await user.click(screen.getByText("Metacognition"))

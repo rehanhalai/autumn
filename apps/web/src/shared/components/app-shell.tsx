@@ -1,11 +1,12 @@
-import { BookOpen, FileText, Link2, Plus, Trash2 } from "lucide-react"
+import { FileText, Link2, Plus, Trash2 } from "lucide-react"
 import type { ReactNode } from "react"
 
 import { TotalScoreBadge } from "@/modules/score"
 import type { DocumentSummary } from "@/modules/summary/types"
+import { AutumnIcon, AutumnWordmark } from "@/shared/components/brand-logo"
 import { ThemeToggle } from "@/shared/components/theme-toggle"
+import { VisualPrefsSheet } from "@/shared/components/visual-prefs-sheet"
 import { Button } from "@/shared/ui/button"
-import { ScrollArea } from "@/shared/ui/scroll-area"
 import {
   Sidebar,
   SidebarContent,
@@ -21,6 +22,7 @@ import {
   SidebarMenuItem,
   SidebarProvider,
   SidebarTrigger,
+  useSidebar,
 } from "@/shared/ui/sidebar"
 import { Skeleton } from "@/shared/ui/skeleton"
 
@@ -60,6 +62,11 @@ function SourceTypeIcon({ sourceType }: { sourceType: DocumentSummary["source_ty
   }
 }
 
+function SidebarVisualPrefsButton() {
+  const { state } = useSidebar()
+  return <VisualPrefsSheet sidebarCollapsed={state === "collapsed"} />
+}
+
 export function AppShell({
   items,
   activeDocId,
@@ -72,89 +79,100 @@ export function AppShell({
 }: AppShellProps) {
   return (
     <SidebarProvider>
-      <Sidebar variant="sidebar" collapsible="offcanvas">
-        <SidebarHeader className="gap-4 p-4">
-          <div className="flex items-center justify-between px-1">
-            <div className="flex items-center gap-2">
-              <BookOpen className="size-5 text-primary" aria-hidden="true" />
-              <span className="text-headline-md font-serif text-foreground">Autumn</span>
+      <Sidebar variant="sidebar" collapsible="icon">
+        <SidebarHeader className="gap-3 p-4 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:gap-2 group-data-[collapsible=icon]:p-2">
+          <div className="flex items-center justify-between px-1 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:gap-2 group-data-[collapsible=icon]:px-0">
+            <div className="flex items-center gap-2 group-data-[collapsible=icon]:justify-center">
+              <AutumnIcon
+                className="hidden group-data-[collapsible=icon]:inline-flex"
+                imgClassName="size-7"
+              />
+              <AutumnWordmark className="group-data-[collapsible=icon]:hidden" imgClassName="h-7" />
             </div>
-            <span className="text-mono-sm font-mono text-muted-foreground">v1</span>
+            <SidebarTrigger aria-label="Toggle sidebar" className="hidden md:inline-flex" />
           </div>
 
           <Button
             type="button"
             variant="default"
-            className="w-full justify-between"
+            className="w-full justify-between group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:p-0"
             onClick={onStartNew}
           >
-            <span>Start new</span>
+            <span className="group-data-[collapsible=icon]:hidden">Start new</span>
             <Plus className="size-4" aria-hidden="true" />
           </Button>
         </SidebarHeader>
 
-        <SidebarContent className="px-2">
-          <SidebarGroup className="flex-1">
-            <SidebarGroupLabel className="px-2 text-xs font-medium text-muted-foreground">
+        <SidebarContent className="px-2 group-data-[collapsible=icon]:px-0">
+          <SidebarGroup className="flex-1 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:px-0">
+            <SidebarGroupLabel className="px-2 text-xs font-medium text-muted-foreground group-data-[collapsible=icon]:hidden">
               History
             </SidebarGroupLabel>
             <SidebarGroupContent>
-              <ScrollArea className="h-[calc(100svh-13rem)]">
-                <SidebarMenu>
-                  {isLoading ? (
-                    <div className="flex flex-col gap-2 px-2 py-1">
-                      <Skeleton className="h-8 w-full rounded-md" />
-                      <Skeleton className="h-8 w-full rounded-md" />
-                      <Skeleton className="h-8 w-4/5 rounded-md" />
-                    </div>
-                  ) : items.length === 0 ? (
-                    <p className="px-2 py-3 text-xs text-muted-foreground">
-                      No saved summaries yet.
-                    </p>
-                  ) : (
-                    items.map((item) => {
-                      const pending = isDocumentPending(item)
-                      return (
-                        <SidebarMenuItem key={item.id}>
-                          <SidebarMenuButton
-                            type="button"
-                            isActive={activeDocId === item.id}
-                            tooltip={pending ? "Generating summary..." : formatDocumentLabel(item)}
-                            onClick={() => onSelectDocument(item.id)}
-                          >
-                            <SourceTypeIcon sourceType={item.source_type} />
-                            {pending ? (
-                              <Skeleton
-                                aria-label="Loading summary title"
-                                className="h-3.5 w-28 rounded-sm bg-secondary"
-                              />
-                            ) : (
-                              <span className="truncate">{formatDocumentLabel(item)}</span>
-                            )}
-                          </SidebarMenuButton>
-                          <SidebarMenuAction
-                            type="button"
-                            showOnHover
-                            aria-label={`Delete ${formatDocumentLabel(item)}`}
-                            onClick={() => onDeleteDocument(item.id)}
-                          >
-                            <Trash2 className="size-3.5" aria-hidden="true" />
-                          </SidebarMenuAction>
-                        </SidebarMenuItem>
-                      )
-                    })
-                  )}
-                </SidebarMenu>
-              </ScrollArea>
+              <SidebarMenu className="gap-(--density-list-gap) group-data-[collapsible=icon]:items-center">
+                {isLoading ? (
+                  <div className="flex flex-col gap-2 px-2 py-1 group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:px-0">
+                    <Skeleton className="h-8 w-full rounded-md group-data-[collapsible=icon]:size-8" />
+                    <Skeleton className="h-8 w-full rounded-md group-data-[collapsible=icon]:size-8" />
+                    <Skeleton className="h-8 w-4/5 rounded-md group-data-[collapsible=icon]:size-8" />
+                  </div>
+                ) : items.length === 0 ? (
+                  <p className="px-2 py-3 text-xs text-muted-foreground group-data-[collapsible=icon]:hidden">
+                    No saved summaries yet.
+                  </p>
+                ) : (
+                  items.map((item) => {
+                    const pending = isDocumentPending(item)
+                    return (
+                      <SidebarMenuItem key={item.id}>
+                        <SidebarMenuButton
+                          type="button"
+                          isActive={activeDocId === item.id}
+                          tooltip={pending ? "Generating summary..." : formatDocumentLabel(item)}
+                          onClick={() => onSelectDocument(item.id)}
+                        >
+                          <SourceTypeIcon sourceType={item.source_type} />
+                          {pending ? (
+                            <Skeleton
+                              aria-label="Loading summary title"
+                              className="h-3.5 w-28 rounded-sm bg-secondary group-data-[collapsible=icon]:hidden"
+                            />
+                          ) : (
+                            <span className="truncate group-data-[collapsible=icon]:hidden">
+                              {formatDocumentLabel(item)}
+                            </span>
+                          )}
+                        </SidebarMenuButton>
+                        <SidebarMenuAction
+                          type="button"
+                          showOnHover
+                          className="group-data-[collapsible=icon]:hidden"
+                          aria-label={`Delete ${formatDocumentLabel(item)}`}
+                          onClick={() => onDeleteDocument(item.id)}
+                        >
+                          <Trash2 className="size-3.5" aria-hidden="true" />
+                        </SidebarMenuAction>
+                      </SidebarMenuItem>
+                    )
+                  })
+                )}
+              </SidebarMenu>
             </SidebarGroupContent>
           </SidebarGroup>
         </SidebarContent>
 
         <SidebarFooter className="gap-0 p-0">
-          <TotalScoreBadge score={totalScore} />
-          <div className="flex items-center justify-between border-t border-sidebar-border px-4 py-3">
-            <span className="text-xs font-medium text-muted-foreground">Workspace</span>
-            <ThemeToggle />
+          <div className="group-data-[collapsible=icon]:hidden">
+            <TotalScoreBadge score={totalScore} />
+          </div>
+          <div className="flex items-center justify-between border-t border-sidebar-border px-4 py-3 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:items-center group-data-[collapsible=icon]:gap-2 group-data-[collapsible=icon]:px-0">
+            <span className="text-xs font-medium text-muted-foreground group-data-[collapsible=icon]:hidden">
+              Workspace
+            </span>
+            <div className="flex items-center gap-1.5 group-data-[collapsible=icon]:flex-col group-data-[collapsible=icon]:items-center">
+              <SidebarVisualPrefsButton />
+              <ThemeToggle />
+            </div>
           </div>
         </SidebarFooter>
       </Sidebar>
@@ -164,9 +182,12 @@ export function AppShell({
           <header className="flex items-center justify-between border-b border-border px-4 py-3 md:hidden">
             <div className="flex items-center gap-2">
               <SidebarTrigger aria-label="Toggle history sidebar" />
-              <span className="font-serif text-lg font-semibold text-foreground">Autumn</span>
+              <AutumnWordmark imgClassName="h-6" />
             </div>
-            <ThemeToggle />
+            <div className="flex items-center gap-1.5">
+              <VisualPrefsSheet />
+              <ThemeToggle />
+            </div>
           </header>
 
           <main className="flex min-h-0 flex-1 flex-col overflow-hidden">{children}</main>
