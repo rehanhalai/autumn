@@ -447,11 +447,11 @@
   --ring: #44573c;
 }
 .dark[data-accent="sage"] {
-  --primary: #b7cdab;
-  --primary-foreground: #23351d;
+  --primary: #4f6846;
+  --primary-foreground: #ffffff;
   --primary-container: #3b4e34;
-  --on-primary-container: #e1f8d4;
-  --ring: #b7cdab;
+  --on-primary-container: #e8f5e1;
+  --ring: #8fa985;
 }
 :root[data-accent="ochre"] {
   --primary: #8b5000;
@@ -465,11 +465,11 @@
   --ring: #7a4500;
 }
 .dark[data-accent="ochre"] {
-  --primary: #ffb872;
-  --primary-foreground: #4a2800;
-  --primary-container: #8a4f00;
+  --primary: #8a4f00;
+  --primary-foreground: #ffffff;
+  --primary-container: #6e3f00;
   --on-primary-container: #ffeee1;
-  --ring: #ffb872;
+  --ring: #c48a4a;
 }
 :root[data-preset="high-contrast"][data-accent="sienna"] {
   --primary: #631f00;
