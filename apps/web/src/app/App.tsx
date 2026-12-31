@@ -8,7 +8,7 @@ import { fetchScore } from "@/modules/score"
 import { SourceInput, useHistory, useSummaryPipeline } from "@/modules/summary"
 import type { SummarySubmitPayload } from "@/modules/summary/types"
 import { AppShell } from "@/shared/components/app-shell"
-import { ThemeProvider } from "@/shared/components/theme-provider"
+import { VisualPrefsProvider } from "@/shared/components/visual-prefs-provider"
 import { Skeleton } from "@/shared/ui/skeleton"
 import { TooltipProvider } from "@/shared/ui/tooltip"
 
@@ -308,13 +308,13 @@ function AutumnWorkspace() {
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider>
+      <VisualPrefsProvider>
         <TooltipProvider>
           <BrowserRouter>
             <AutumnWorkspace />
           </BrowserRouter>
         </TooltipProvider>
-      </ThemeProvider>
+      </VisualPrefsProvider>
     </QueryClientProvider>
   )
 }
